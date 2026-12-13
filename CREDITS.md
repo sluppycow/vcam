@@ -1,0 +1,36 @@
+# Credits — VCAM
+
+VCAM (working title CODE 211) — a first-person tactical bodycam shooter made for Aidyn Shippey (@sluppycow). Game code, level layout (Quik Stop gas station), procedural meshes (gondola shelves, cooler wall, counter, police cruiser, doors, balaclavas, gloved viewmodel hands), canvas textures (checkered linoleum, ceiling tiles, signage, product packaging, CCTV monitor) and the bodycam post-process shader are original to this project.
+
+All third-party assets below were reused from the HELL PIPE (flooded-line) project on the same box, where they were sourced and verified.
+
+## Code library
+- [three.js](https://threejs.org) r170 — MIT License, © three.js authors (vendored in `lib/`, no CDN).
+
+## Characters (CC0)
+- Robbers, hostages and clerk: civilian survivor models (`survivor_worker_lo`, `survivor_commuter_lo`, `survivor_woman_lo`) — CC0 MakeHuman/MPFB bodies with **Universal Animation Library** clips by [Quaternius](https://quaternius.com) (CC0 1.0), assembled for HELL PIPE. Robbers are darkened and given a procedural knit balaclava in VCAM.
+- Customize-screen operator: Quaternius Universal Animation Library mannequin (`agent_rig`), CC0 1.0.
+- Operator gear: `gear_helmet`, `gear_carrier` (CC0, assembled for HELL PIPE).
+
+## Weapons (CC0)
+- 9mm polymer pistol (`mc_pistol`, base mesh by locarem, OpenGameArt, CC0; reworked by MyChief), compact weapon light (`mc_light`), 12 ga pump shotgun (`mc_shotgun`) — MyChief pack, CC0 1.0.
+- 5.56 carbine (`ar_carbine_base`): M4/AR-15 mesh from “[Various Small Arms](https://opengameart.org/content/various-small-arms-assault-rifles-sniper-pistol)” by **Tabasco** (CC-BY 3.0, later released CC0), modified.
+- [Service Pistol](https://polyhaven.com/a/service_pistol) — Mateusz Sadek, Poly Haven, CC0 (robber sidearm + Steel Service Pistol).
+
+## Props (Poly Haven, CC0 1.0)
+[Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01), [Power Box 01](https://polyhaven.com/a/power_box_01), [Metal Trash Can](https://polyhaven.com/a/metal_trash_can), [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) (Fran Calvente), [Plastic Crate 03](https://polyhaven.com/a/plastic_crate_03), [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01), [Fire Alarm](https://polyhaven.com/a/fire_alarm), [Metal Toolbox](https://polyhaven.com/a/metal_toolbox), [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01), [Plastic Gallon Bottle](https://polyhaven.com/a/plastic_bottle_gallon), [Plastic Monobloc Chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01), [Trash Bag](https://polyhaven.com/a/trashbag), [Mounted Fluorescent Lights](https://polyhaven.com/a/mounted_fluorescent_lights) (Ulan Cabanilla; shipped, not currently placed).
+
+## PBR textures (CC0 1.0)
+Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_white_tiles](https://polyhaven.com/a/long_white_tiles), [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006), [dirty_concrete](https://polyhaven.com/a/dirty_concrete), [painted_metal_shutter](https://polyhaven.com/a/painted_metal_shutter), [blue_metal_plate](https://polyhaven.com/a/blue_metal_plate), [dark_brick_wall](https://polyhaven.com/a/dark_brick_wall), [rusty_painted_metal](https://polyhaven.com/a/rusty_painted_metal), [rough_concrete](https://polyhaven.com/a/rough_concrete), walnut (ph_walnut). `mc_floor_wet` (Poly Haven base, CC0, MyChief pack). `acg_cloth` from [ambientCG](https://ambientcg.com) (CC0).
+
+## Sound (real recordings)
+- 9mm pistol shots `mc_pistol01–03`: [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) (Walther PPQ) — CC0.
+- Carbine `ffsl_ar1–3` (AR-15) and robber pistol `ffsl_bersa1–3` (Bersa .380): The Free Firearm Sound Library team (Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney; uploaded by bart) — CC0.
+- Reload `mc_magin2`, `mc_magout2`, `mc_slide2`: “[Handgun reload sound effect](https://opengameart.org/content/handgun-reload-sound-effect)” by zer0_sol — CC0.
+- `mc_magin1`, `mc_magout1`, `mc_dry`: “[Shotgun shoot & reload](https://opengameart.org/content/shotgun-shoot-reload)” by Mike Koenig (soundbible.com), uploaded by qubodup — **CC-BY 3.0**.
+- Brass `fs_brass1–3`: “Foley_Ammo_Bullet_Shell_Concrete_Drop_Sequence_Mono.wav” by Nox_Sound ([freesound #490309](https://freesound.org/people/Nox_Sound/sounds/490309/)) — CC0.
+- Doors: `fd_creak` JarredGibb (#219499), `fd_break1` qubodup (#160213), `fd_break2` craigsmith (#483214), `fd_splinter1` craigsmith (#483354), `fd_barge1` FlatHill (#211450) — freesound, CC0.
+- Voices/breath: `fd_whimper_f/m` Drkvixn91 (#318078/#318077), `fd_breath_m` casiba842 (#554307) — CC0.
+- Footsteps: `steps_concrete` Fission9 (#521590), `fd_stepgravel1–4` PotatokingXII (#352870), `stomp` bolkmar (#529245) — CC0.
+- Ambience: `buzz` Rvgerxini (#474312), `fs_pipe` tomwilkinson (#807910), `rumble` Sadiquecat (#737428), `radio_end` ReadeOnly (#47646) — CC0. `mc_static`, `mc_squelch`: “Radio static during a thunderstorm” by Couch-scratching-cats (Wikimedia Commons) — CC0.
+- Cooler/compressor hum, highway ambience and the room reverb are synthesized with Web Audio. Spoken lines (dispatch, yells, suspect lines) use the device's built-in speech voice, with subtitles.

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#000">
+<title>VCAM</title><meta name="description" content="VCAM — a first-person tactical bodycam shooter. 211 in progress.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="vig"></div><div id="hurt"></div>
+<div id="hud" class="hidden">
+  <div id="cam"><div class="r1"><span id="rec">●</span> REC <b>VCAM</b></div><div id="ts">----</div><div class="r3">SF-UNIT 04 · AXON BODY 4</div><div class="r4">X60A1132 · 1080p30</div></div>
+  <div id="hp"><div class="lab">HEALTH <span id="hpv">20 / 20</span></div><div class="bar"><i id="hpbar"></i></div></div>
+  <div id="obj"></div><div id="xpTot"></div><div id="xpPops"></div>
+  <div id="spot"></div><div id="warn"></div>
+  <div id="cross"></div>
+  <div id="prompt"></div><div id="hold"><span></span><i></i></div>
+  <div id="sub"></div><div id="struggle"><div class="t">KNIFE! <span class="pc">MASH [F] / [SPACE] TO PUSH OFF!</span><span class="mo">TAP FAST — PUSH OFF!</span> <b>3.0s</b></div><div class="bar"><i></i></div></div>
+  <div id="wpn"><div id="wname"></div><div><b id="ammo">17</b> <span id="reserve"></span></div><div class="ind"><span id="lightInd"></span> <span id="leanInd"></span></div></div>
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div><div id="lookpad"></div>
+    <button id="bPause" class="tb">II</button><button id="bMash" class="tb">TAP FAST<br>PUSH OFF!</button>
+    <button id="bFire" class="tb big">FIRE</button><button id="bAds" class="tb">ADS</button>
+    <button id="bLeanL" class="tb">LEAN L</button><button id="bLeanR" class="tb">LEAN R</button>
+    <button id="bUse" class="tb">PEEK<br>CUFF</button><button id="bBreach" class="tb">BREACH</button><button id="bYell" class="tb">YELL</button>
+    <button id="bReload" class="tb">RELOAD</button><button id="bLight" class="tb">LIGHT</button><button id="bSwap" class="tb">SWAP</button><button id="bCrouch" class="tb">CROUCH</button>
+  </div>
+</div>
+<div id="menu" class="screen">
+  <div class="col">
+    <div class="kick">211 IN PROGRESS · QUIK STOP · 4TH &amp; DELMAR</div>
+    <h1>VCAM</h1><div class="tag">TACTICAL BODYCAM · NO MONSTERS · JUST PEOPLE WITH GUNS</div>
+    <div id="load"><i></i></div><div id="loadMsg">Loading evidence locker...</div>
+    <div class="btns hidden" id="menuBtns"><button id="bPlay" class="mb primary">DEPLOY</button><button id="bCust" class="mb">CUSTOMIZE</button><button id="bSet" class="mb">SETTINGS</button></div>
+    <div class="help" id="helpPC">WASD move · Mouse aim · LMB fire · RMB ADS · Q/E lean · F peek/open/cuff · B breach · G yell · R reload · T light · 1/2 weapons · Shift sprint · Ctrl crouch · Esc pause</div>
+  </div>
+</div>
+<div id="cust" class="screen hidden"><div class="custWrap"><canvas id="pv"></canvas><div class="custOpts" id="custOpts"></div></div><button id="custDone" class="mb primary">DONE</button></div>
+<div id="settings" class="screen hidden"><div class="panel"><h2>SETTINGS</h2>
+  <div class="row"><span>BODYCAM SWAY</span><button id="sSway" class="opt">ON</button></div>
+  <div class="row"><span>GRAPHICS</span><div><button class="opt q" data-q="low">LOW</button><button class="opt q" data-q="med">MED</button><button class="opt q" data-q="high">HIGH</button></div></div>
+  <div class="row"><span>LOOK SENSITIVITY</span><input id="sSens" type="range" min="0.3" max="2.5" step="0.05"></div>
+  <div class="row"><span>VOLUME</span><input id="sVol" type="range" min="0" max="1" step="0.05"></div>
+  <div class="note" id="qNote">Graphics change reloads the game.</div>
+  <div class="btns"><button id="sResume" class="mb primary">RESUME</button><button id="sQuit" class="mb">MAIN MENU</button><button id="sBack" class="mb">BACK</button></div></div></div>
+<div id="debrief" class="screen hidden"><div class="panel wide"><div class="kick">VCAM · INCIDENT DEBRIEF · CASE #211-<span id="caseNo"></span></div><h2 id="dTitle">AREA SECURE</h2><div id="dStats"></div><div class="btns"><button id="dReplay" class="mb">REPLAY</button><button id="dNext" class="mb primary">NEXT SHIFT</button><button id="dMenu" class="mb">MAIN MENU</button></div></div></div>
+<script type="module" src="src/main.js"></script>
+</body></html>

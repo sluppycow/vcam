@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { G, A, collide, losClear, litAt, emit } from './state.js';
+import { AU } from './audio.js';
+import { fx } from './weapons.js';
+const V = () => new THREE.Vector3(); const _a = V(), _b = V(), _c = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+function outlineMat(color) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  m.userData.u = { uThick: { value: 0.012 } };
+  m.onBeforeCompile = (sh) => { sh.uniforms.uThick = m.userData.u.uThick; sh.vertexShader = 'uniform float uThick;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\n vec3 vn = normalize(normalMatrix * objectNormal);\n mvPosition.xyz += vn * uThick;\n gl_Position = projectionMatrix * mvPosition;\n#endif'); };
+  m.customProgramCacheKey = () => 'vcamOutline'; return m;
+}
+// point bone so that the direction to its child matches dir (world space)
+function aimBone(bone, child, dir, k = 1) {
+  bone.updateWorldMatrix(true, false); child.updateWorldMatrix(false, false);
+  const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b); const cur = _c.subVectors(cp, bp).normalize();
+  _q.setFromUnitVectors(cur, dir.clone().normalize()); if (k < 1) _q.slerp(new THREE.Quaternion(), 1 - k);
+  const wq = bone.getWorldQuaternion(new THREE.Quaternion()); const nq = _q.multiply(wq); const pq = bone.parent.getWorldQuaternion(_q2); bone.quaternion.copy(pq.invert().multiply(nq)); bone.updateWorldMatrix(false, true);
+}
+const MASK_TEX = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#0d0d0e'; g.fillRect(0, 0, 256, 128); for (let i = 0; i < 1800; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '40,40,44' : '0,0,0') + ',0.6)'; g.fillRect(Math.random() * 256, Math.random() * 128, 2, 1); }
+  g.fillStyle = '#3a2a22'; g.beginPath(); g.ellipse(64, 56, 26, 6, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0a0705'; g.beginPath(); g.arc(54, 56, 3.5, 0, 7); g.arc(74, 56, 3.5, 0, 7); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const KINDS = ['survivor_worker_lo', 'survivor_commuter_lo', 'survivor_woman_lo'];
+export class Person {
+  constructor(kind, modelName, x, z, yaw) {
+    this.kind = kind; this.pos = new THREE.Vector3(x, 0, z); this.yaw = yaw; this.hp = kind === 'robber' ? 100 : 60; this.dead = false; this.state = 'idle'; this.spotT = 0; this.spotted = false;
+    const g = A.models[modelName]; this.root = new THREE.Group(); G.scene.add(this.root); this.model = SkeletonUtils.clone(g.scene); this.root.add(this.model); this.clips = g.animations;
+    this.meshes = []; this.model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; o.material = o.material.clone(); o.material.envMapIntensity = 0.25; this.meshes.push(o); } });
+    this.B = {}; for (const n of ['head', 'neck_01', 'spine_02', 'spine_03', 'pelvis', 'upperarm_r', 'lowerarm_r', 'hand_r', 'upperarm_l', 'lowerarm_l', 'hand_l']) this.B[n] = this.model.getObjectByName(n);
+    this.mixer = new THREE.AnimationMixer(this.model); this.acts = {}; this.cur = null; this.curName = '';
+    // outlines (inverted hull, skinned)
+    this.omat = outlineMat(kind === 'robber' ? 0xff1a10 : 0x20ff60); this.outs = [];
+    for (const o of this.meshes) if (o.isSkinnedMesh) { const h = new THREE.SkinnedMesh(o.geometry, this.omat); h.bind(o.skeleton, o.bindMatrix); h.position.copy(o.position); h.quaternion.copy(o.quaternion); h.scale.copy(o.scale); h.frustumCulled = false; h.renderOrder = 3; h.visible = false; o.parent.add(h); this.outs.push(h); }
+    // hitboxes
+    const hbm = new THREE.MeshBasicMaterial({ visible: false }); this.hb = {
+      head: new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), hbm), chest: new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.3), hbm), legs: new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.85, 0.28), hbm) };
+    for (const [k, m] of Object.entries(this.hb)) { m.userData = { person: this, part: k, mult: k === 'head' ? 3.5 : k === 'legs' ? 0.6 : 1 }; G.scene.add(m); (G.hitboxes ||= []).push(m); }
+    this.play('Idle_Loop'); G.people.push(this);
+  }
+  play(name, { fade = 0.25, once = false, speed = 1 } = {}) { let a = this.acts[name]; if (!a) { const c = THREE.AnimationClip.findByName(this.clips, name); if (!c) return null; a = this.acts[name] = this.mixer.clipAction(c); } a.timeScale = speed; if (this.cur === a) return a; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.enabled = true; a.setEffectiveWeight(1); a.play(); if (this.cur) this.cur.crossFadeTo(a, fade, false); this.cur = a; this.curName = name; return a; }
+  headPos(v = V()) { return this.B.head ? this.B.head.getWorldPosition(v).add(_c.set(0, 0.08, 0)) : v.copy(this.pos).setY(1.6); }
+  chestPos(v = V()) { return this.B.spine_03 ? this.B.spine_03.getWorldPosition(v) : v.copy(this.pos).setY(1.25); }
+  fwd() { return V().set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  syncHB() { this.headPos(this.hb.head.position); this.chestPos(this.hb.chest.position); this.hb.chest.position.y -= 0.12; this.hb.chest.rotation.y = this.yaw; const p = this.B.pelvis ? this.B.pelvis.getWorldPosition(_a) : this.pos; this.hb.legs.position.set(p.x, Math.max(0.3, p.y - 0.42), p.z); this.hb.legs.rotation.y = this.yaw; if (this.dead) for (const m of Object.values(this.hb)) m.position.y = -10; }
+  // arms posing helpers (world-space)
+  poseAim(target) { const B = this.B; if (!B.upperarm_r) return; const sh = B.upperarm_r.getWorldPosition(V()); const d = V().subVectors(target, sh).normalize(); const inward = V().crossVectors(d, V(0, 1, 0)).normalize();
+    aimBone(B.upperarm_r, B.lowerarm_r, d.clone().addScaledVector(inward, 0.15)); aimBone(B.lowerarm_r, B.hand_r, d);
+    const grip = B.hand_r.getWorldPosition(V()).addScaledVector(d, -0.02); const shl = B.upperarm_l.getWorldPosition(V()); const mid = V().addVectors(shl, grip).multiplyScalar(0.5).add(V(0, -0.12, 0)).addScaledVector(d, 0.05);
+    aimBone(B.upperarm_l, B.lowerarm_l, V().subVectors(mid, shl)); aimBone(B.lowerarm_l, B.hand_l, V().subVectors(grip, B.lowerarm_l.getWorldPosition(V()))); }
+  poseHandsUp(k = 1) { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, 0.25, 0).addScaledVector(r, s * 0.9).addScaledVector(this.fwd(), 0.15), k); aimBone(la, h, V(0, 1, 0).addScaledVector(r, s * 0.1).addScaledVector(this.fwd(), 0.1), k); } }
+  poseCuffed() { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate(); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, -1, 0).addScaledVector(b, 0.45).addScaledVector(r, s * 0.15)); aimBone(la, h, V(0, -0.2, 0).addScaledVector(r, -s * 0.9).addScaledVector(b, 0.3)); } }
+  takeHit(dmg, dir, point, part) { if (this.dead) return; this.hp -= dmg; this.lastHit = G.time; AU.play(this.kind === 'hostage' && this.female ? 'fd_whimper_f' : 'fd_whimper_m', { pos: point.toArray(), vol: 0.8 }); this.onHit && this.onHit(dmg, dir, part); if (this.hp <= 0) this.die(dir); else if (!this.cuffed) this.play('Hit_Chest', { once: true, fade: 0.05 }), this.hitT = 0.5; }
+  die(dir) { this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.1 }); for (const h of this.outs) h.visible = false; this.onDie && this.onDie(); }
+  // visibility & outline
+  updVis(dt, cam, frustum) {
+    if (this.dead || !cam) { this.setOutline(0); return; }
+    const hp = this.headPos(V()), cp = this.chestPos(V()); const eye = cam.getWorldPosition(V()); const dist = eye.distanceTo(cp);
+    let vis = dist < 30 && (frustum.containsPoint(cp) || frustum.containsPoint(hp)) && (losClear(eye, hp) || losClear(eye, cp));
+    if (vis) { const fl = G.player.flash; const f = cam.getWorldDirection(V()); const to = V().subVectors(cp, eye).normalize(); const inBeam = fl && f.dot(to) > Math.cos(0.42) && dist < 24; const lit = litAt(cp.x, cp.z) > 0.08; vis = inBeam || lit || dist < 3.2; this.inBeam = inBeam; }
+    this.spotted = vis; this.spotT = vis ? Math.min(1, this.spotT + dt * 6) : Math.max(0, this.spotT - dt * 2.5); this.dist = dist;
+    this.setOutline(this.spotT, dist);
+  }
+  setOutline(k, dist = 5) { const on = k > 0.01; for (const h of this.outs) h.visible = on; this.omat.opacity = k * 0.9; this.omat.userData.u.uThick.value = 0.006 + dist * 0.0022; }
+  baseUpdate(dt) { this.mixer.update(dt); this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; this.root.updateMatrixWorld(true); }
+}
+
+const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
+export class Robber extends Person {
+  constructor(model, x, z, yaw, room) {
+    super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
+    for (const o of this.meshes) { const n = o.material.name || ''; if (!/body|eye|teeth|lash|brow|high-poly/.test(n)) { o.material.color.setRGB(0.16 + Math.random() * 0.05, 0.16, 0.17); if (o.material.map) o.material.color.multiplyScalar(0.8); } }
+    const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); mask.scale.set(0.098, 0.13, 0.112); G.scene.add(mask); this.mask = mask;
+    const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
+    const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
+  }
+  aimTarget() { return G.camera.getWorldPosition(V()).add(V(0, -0.25, 0)); }
+  canSeePlayer() { const P = G.player; const eye = this.headPos(V()); const pe = G.camera.getWorldPosition(V()); const d = eye.distanceTo(pe); if (d > 26) return false; const to = V().subVectors(pe, eye).setY(0).normalize(); if (this.fwd().dot(to) < -0.1 && d > 2.5) return false; return losClear(eye, pe); }
+  onHit(dmg) { this.alert = true; this.aware = 1; this.lastKnown = G.player.pos.clone(); if (this.surrendered && !this.dead) { G.stats.roeViol++; window.UI && UI.warn('UNAUTHORIZED FORCE — SUSPECT WAS COMPLIANT', 'red'); } }
+  onDie() { const comp = this.surrendered; this.dropGun(); G.stats.neutralized++; if (comp) { G.stats.roeViol++; window.UI && UI.xp(0, 'COMPLIANT SUSPECT KILLED'); } else if (this.yelledAt) window.UI && UI.xp(180, 'JUSTIFIED FORCE'); else window.UI && UI.xp(50, 'NO WARNING'); }
+  dropGun() { if (!this.armed) return; this.armed = false; const g = this.gun; g.userData.fall = { v: V(0, 0, 0), done: false }; AU.play('mc_dry', { pos: g.position.toArray(), vol: 0.8, rate: 0.6 }); }
+  yelled(P) {
+    if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;
+    this.yelledAt = true; this.yells++; this.alert = true; this.aware = 1; this.lastKnown = P.pos.clone();
+    const roll = Math.random(); this.lastRoll = roll;
+    if (roll < 0.3) { this.surrender(); return; }
+    if (roll < 0.9) { this.hesitate = 0; this.react = Math.min(this.react || 0.3, 0.3); }
+    else { this.hesitate = 0.9 + Math.random() * 0.5; }
+    setTimeout(() => { if (!this.dead && !this.surrendered) { const line = ['Back off, man!', 'I ain\'t going back!', 'Screw you, pig!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2); AU.speak(line, { rate: 1.25, pitch: 0.8 }); } }, roll < 0.9 ? 150 : 700);
+  }
+  surrender() { this.fakeSurrender = Math.random() < 0.10; this.surrendered = true; this.state = 'surrender'; this.dropGun(); this.play('Idle_Loop', { fade: 0.6 }); this.omat.color.set(0xffb020); const line = ['Okay! Okay! Don\'t shoot!', 'I give up! I give up!', 'Alright, alright, I\'m down!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2.5); AU.speak(line, { rate: 1.3, pitch: 1.1 }); }
+  lunge(P) { this.surrendered = false; this.fakeSurrender = false; this.knifeHostile = true; this.yelledAt = true; this.alert = true; this.omat.color.set(0xff1a10); G.struggle = { r: this, t: 3.0, n: 0, need: 8 }; this.play('Jog_Fwd_Loop', { fade: 0.05 }); AU.play('fd_barge1', { vol: 1.1, rate: 0.8 }); AU.play('fd_breath_m', { vol: 1, rate: 1.4 }); G.shake = 0.8; G.staticBurst = 0.6; window.UI && UI.sub('SUSPECT: "DIE, PIG!"', 1.5); }
+  neckSnap(P) { this.knifeHostile = false; this.cqc = true; AU.play('fd_splinter1', { vol: 0.9, rate: 2.4, dur: 0.25 }); AU.play('stomp', { vol: 0.7, rate: 1.3 }); G.shake = 0.6; const cam = G.camera; const tw = { t: 0 }; G.cqcAnim = tw; this.hp = 0; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; this.dropGun(); G.stats.neutralized++; window.UI && UI.xp(350, 'AMBUSH SURVIVED'); }
+  shoved(P) { const away = V().subVectors(this.pos, P.pos).setY(0).normalize(); this.pos.addScaledVector(away, 1.6); collide(this.pos, 0.28); this.stun = 2.6; this.hitT = 0.6; this.play('Hit_Chest', { once: true, fade: 0.05 }); AU.play('stomp', { vol: 0.9 }); }
+  cuff() { if (this.fakeSurrender) { this.lunge(G.player); return; } this.cuffed = true; this.state = 'cuffed'; this.omat.color.set(0x8a8a8a); G.stats.arrested++; window.UI && UI.xp(250, 'ARRESTED'); AU.play('mc_slide2', { pos: this.pos.toArray(), vol: 0.5, rate: 1.6 }); }
+  update(dt, P) {
+    this.stun = Math.max(0, this.stun - dt); this.fireCd -= dt; this.hitT = Math.max(0, (this.hitT || 0) - dt); this.hesitate = Math.max(0, this.hesitate - dt);
+    if (!this.dead && !this.surrendered) {
+      const sees = this.canSeePlayer(); const d = this.pos.distanceTo(P.pos);
+      if (sees) { const lit = (P.flash ? 2.2 : 0.6) * (P.crouching ? 0.6 : 1) * (d < 6 ? 2.5 : 1); this.aware = Math.min(1, this.aware + dt * 0.55 * lit); this.lastKnown = P.pos.clone(); } else this.aware = Math.max(this.alert ? 0.35 : 0, this.aware - dt * 0.08);
+      if (this.aware >= 1) this.alert = true;
+      if (this.alert && this.lastKnown) { const to = V().subVectors(this.lastKnown, this.pos); const ty = Math.atan2(to.x, to.z); let dy = ty - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * Math.min(1, dt * (this.stun > 0 ? 1 : 6)); }
+      if (this.alert && sees && this.stun <= 0 && this.hesitate <= 0) {
+        if (this.react <= 0) this.react = 0.55 + Math.random() * 0.6 + (this.pers === 'aggressive' ? -0.2 : 0.2);
+        this.react -= dt;
+        if (this.react < 0.02 && this.fireCd <= 0 && this.armed) this.shoot(P, d);
+        this.play('Idle_Loop', { fade: 0.2 });
+      } else if (this.alert && !sees && this.lastKnown && this.stun <= 0) {
+        this.react = 0; const to = V().subVectors(this.lastKnown, this.pos).setY(0); const dl = to.length();
+        if (dl > 1.5 && this.pers !== 'compliant' && this.home.distanceTo(this.pos) < 7) { to.normalize(); this.pos.addScaledVector(to, dt * 1.2); collide(this.pos, 0.28); this.play('Walk_Loop', { speed: 0.9 }); this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0) { this.stepT = 0.55; AU.play('steps_concrete', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.55, offset: [0.05, 0.62, 1.18][Math.random() * 3 | 0], dur: 0.4 }); } }
+        else this.play(this.pers === 'compliant' ? 'Idle_Scared_Loop' : 'Crouch_Idle_Loop', { fade: 0.4 });
+      } else if (!this.alert) { // patrol / idle listening
+        this.patrolT -= dt; if (this.patrolT <= 0) { this.patrolT = 4 + Math.random() * 5; this.patrolTo = Math.random() < 0.5 ? null : this.home.clone().add(V((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); }
+        if (this.patrolTo && this.pos.distanceTo(this.patrolTo) > 0.3) { const to = V().subVectors(this.patrolTo, this.pos).normalize(); const op = this.pos.clone(); this.pos.addScaledVector(to, dt * 0.8); collide(this.pos, 0.28); if (op.distanceTo(this.pos) < dt * 0.3) this.patrolTo = null; this.yaw += (Math.atan2(to.x, to.z) - this.yaw) * Math.min(1, dt * 3); this.play('Walk_Loop', { speed: 0.75 }); this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0) { this.stepT = 0.7; AU.play('steps_concrete', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.45, offset: [0.05, 0.62, 1.18][Math.random() * 3 | 0], dur: 0.4 }); } }
+        else this.play('Idle_Loop', { fade: 0.5 });
+      }
+      if (this.stun > 0 && !this.hitT) this.play('Idle_Scared_Loop', { fade: 0.15 });
+    }
+    if (this.surrendered && this.fakeSurrender && !this.cuffed && !this.dead && !G.struggle && this.pos.distanceTo(P.pos) < 2.0 && !P.dead) this.lunge(P);
+    if (this.knifeHostile && !this.dead && this.stun <= 0 && !G.struggle && this.pos.distanceTo(P.pos) < 1.3 && !P.dead) this.lunge(P);
+    if (this.knifeHostile && !this.dead && this.stun <= 0 && this.pos.distanceTo(P.pos) > 1.0) { const to = V().subVectors(P.pos, this.pos).setY(0).normalize(); this.pos.addScaledVector(to, dt * 2.2); collide(this.pos, 0.28); this.yaw = Math.atan2(to.x, to.z); this.play('Jog_Fwd_Loop'); }
+    this.baseUpdate(dt);
+    if (!this.dead) { if (this.cuffed) this.poseCuffed(); else if (this.surrendered) this.poseHandsUp(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
+    // mask & gun follow bones
+    if (this.B.head) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, 0.085).addScaledVector(ff, 0.012); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+    if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
+    else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
+    this.syncHB();
+  }
+  shoot(P, d) {
+    this.fireCd = 0.45 + Math.random() * 0.7; const mp = this.gun.position.clone(); AU.play(['ffsl_bersa1', 'ffsl_bersa2', 'ffsl_bersa3'][Math.random() * 3 | 0], { pos: mp.toArray(), vol: 1.2, verb: 0.7 }); fx.spawn(mp.clone().add(this.fwd().multiplyScalar(0.2)), V(), 0xffb050, 0.3, 0.05, 0, true);
+    G.muzzleEnemy = { pos: mp, t: 0.06 }; G.lastShotAt = G.time; emit('gunshot', mp.x, mp.z, { loud: 30 });
+    let p = Math.max(0.15, 0.62 - d * 0.03); if (P.moving) p *= 0.7; if (Math.abs(P.leanAmt) > 0.2) p *= 0.6; if (P.crouching) p *= 0.85; if (this.inBeam && P.flash) p *= 0.8; if (this.hp < 100) p *= 0.75;
+    if (Math.random() < p) { P.hurt(2); P.hitsTaken++; G.lastHitTime = G.time; window.UI && UI.hit(); AU.play('fd_barge1', { vol: 0.5, rate: 1.8 }); }
+    else { const e = G.camera.getWorldPosition(V()); const miss = e.clone().add(V((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 1.5)); const dir = V().subVectors(miss, mp).normalize(); const r = new THREE.Raycaster(mp, dir, 0.3, 40).intersectObjects(G.solids, false)[0]; if (r) fx.impact(r.point, r.face ? r.face.normal.clone().transformDirection(r.object.matrixWorld) : dir.clone().negate()); }
+  }
+}
+export class Hostage extends Person {
+  constructor(model, x, z, yaw, pose) { super('hostage', model, x, z, yaw); this.female = /woman/.test(model); this.secured = false; this.pose = pose; this.whT = 2 + Math.random() * 4; this.play(pose === 'kneel' ? 'Cower_Loop' : 'Idle_Scared_Loop', { fade: 0 }); this.mixer.update(Math.random() * 2); }
+  onHit() { G.stats.hostageHit++; window.UI && UI.warn('HOSTAGE HIT — HOLD FIRE!', 'red'); }
+  secure() { this.secured = true; this.omat.color.set(0x60ffa0); G.stats.rescued++; const line = ['Thank you, thank you...', 'Oh God... okay. Okay.', 'Please get me out of here!'][Math.random() * 3 | 0]; window.UI && UI.sub('HOSTAGE: "' + line + '"', 2.5); AU.speak(line, { rate: 1.1, pitch: this.female ? 1.3 : 1, male: !this.female }); this.play('Crouch_Idle_Loop', { fade: 0.6 }); }
+  update(dt, P) { if (!this.dead) { this.whT -= dt; if (this.whT <= 0 && !this.secured) { this.whT = 4 + Math.random() * 6; AU.play(Math.random() < 0.5 ? (this.female ? 'fd_whimper_f' : 'fd_whimper_m') : 'fd_breath_m', { pos: this.headPos().toArray(), vol: 0.5 }); } }
+    this.baseUpdate(dt); if (!this.dead && this.secured) this.poseHandsUp(0.5); else if (!this.dead && this.pose === 'handsup') this.poseHandsUp(); this.syncHB(); }
+}
+const ROB_SPOTS = { store: [[-1.1, -1.5, 0], [2.3, 1.8, 3], [6.8, -4.6, 0.8], [-8.3, -1.6, 1.6], [7.8, 2.6, -1.6]], hall: [[5, -7.3, -1.5], [-4.5, -7.3, 1.5]], storage: [[-1.8, -12.2, 0], [1.8, -10.0, -2]], cooler: [[8.4, -13.0, -0.7], [5.0, -12.6, 0.5]], office: [[-4.6, -13.0, -0.6], [-8.7, -9.6, 2.4]] };
+const HOS_SPOTS = [[-5.3, -12.2, 0, 'kneel'], [1.4, -13.0, 0.3, 'kneel'], [5.2, -4.0, 2.4, 'handsup'], [8.2, -10.0, -1.5, 'kneel']];
+export function spawnPeople(seed) {
+  const pick = (a) => a[Math.random() * a.length | 0];
+  const rooms = [['store', 2], ['hall', Math.random() < 0.5 ? 1 : 0], ['storage', 1], ['cooler', 1], ['office', 1]];
+  for (const [room, n] of rooms) { const spots = ROB_SPOTS[room].slice().sort(() => Math.random() - 0.5); for (let i = 0; i < n; i++) { const s = spots[i]; new Robber(pick(['survivor_worker_lo', 'survivor_commuter_lo']), s[0], s[1], s[2], room); } }
+  new Hostage('survivor_woman_lo', -8.6, 2.3, 1.2, 'kneel').isClerk = true;
+  const hs = HOS_SPOTS.slice().sort(() => Math.random() - 0.5); const nh = Math.random() < 0.5 ? 1 : 2; for (let i = 0; i < nh; i++) new Hostage(i % 2 ? 'survivor_woman_lo' : 'survivor_commuter_lo', hs[i][0], hs[i][1], hs[i][2], hs[i][3]);
+}
