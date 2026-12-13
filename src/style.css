@@ -68,3 +68,7 @@ body.touch .xpPop{font-size:13px}
 body.touch.struggling #bMash{display:block;animation:pulse2 .35s infinite alternate}@keyframes pulse2{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(1.08)}}
 body.touch #sub{bottom:auto;top:31%;max-width:46%;font-size:11px;padding:3px 8px}
 #cust{background:#050607}
+
+#bSkip{display:none;position:fixed;right:18px;bottom:18px;z-index:40;background:rgba(0,0,0,.55);color:#e8e8e0;border:1px solid #888;font:700 13px/1 monospace;letter-spacing:2px;padding:12px 16px;border-radius:4px;pointer-events:auto}
+body.intro #bSkip{display:block}
+body.intro #touch,body.intro #wpn,body.intro #hp,body.intro #obj,body.intro #cross,body.intro #xpTot,body.intro #prompt,body.intro #spot{display:none!important}

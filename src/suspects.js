@@ -1,3 +1,4 @@
+import { robberVest } from './fpbody.js';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, collide, losClear, litAt, emit } from './state.js';
@@ -67,8 +68,8 @@ const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
     super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
-    for (const o of this.meshes) { const n = o.material.name || ''; if (!/body|eye|teeth|lash|brow|high-poly/.test(n)) { o.material.color.setRGB(0.16 + Math.random() * 0.05, 0.16, 0.17); if (o.material.map) o.material.color.multiplyScalar(0.8); } }
-    const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); mask.scale.set(0.098, 0.13, 0.112); G.scene.add(mask); this.mask = mask;
+    for (const o of this.meshes) { const n = o.material.name || ''; if (!/eye|teeth|lash|brow/i.test(n)) { o.material = o.material.clone(); o.material.color.setRGB(0.15 + Math.random() * 0.04, 0.15, 0.16); if (o.material.emissive) { o.material.emissive.setRGB(0, 0, 0); o.material.emissiveMap = null; } if (o.material.vertexColors) o.material.vertexColors = false; if (o.material.map) o.material.color.multiplyScalar(0.7); } }
+    const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); mask.scale.set(0.114, 0.165, 0.135); G.scene.add(mask); this.mask = mask; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
     const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
   }
@@ -84,7 +85,7 @@ export class Robber extends Person {
     if (roll < 0.3) { this.surrender(); return; }
     if (roll < 0.9) { this.hesitate = 0; this.react = Math.min(this.react || 0.3, 0.3); }
     else { this.hesitate = 0.9 + Math.random() * 0.5; }
-    setTimeout(() => { if (!this.dead && !this.surrendered) { const line = ['Back off, man!', 'I ain\'t going back!', 'Screw you, pig!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2); AU.speak(line, { rate: 1.25, pitch: 0.8 }); } }, roll < 0.9 ? 150 : 700);
+    setTimeout(() => { if (!this.dead && !this.surrendered && !G.intro) { const line = ['Back off, man!', 'I ain\'t going back!', 'Screw you, pig!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2); AU.speak(line, { rate: 1.25, pitch: 0.8 }); } }, roll < 0.9 ? 150 : 700);
   }
   surrender() { this.fakeSurrender = Math.random() < 0.10; this.surrendered = true; this.state = 'surrender'; this.dropGun(); this.play('Idle_Loop', { fade: 0.6 }); this.omat.color.set(0xffb020); const line = ['Okay! Okay! Don\'t shoot!', 'I give up! I give up!', 'Alright, alright, I\'m down!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2.5); AU.speak(line, { rate: 1.3, pitch: 1.1 }); }
   lunge(P) { this.surrendered = false; this.fakeSurrender = false; this.knifeHostile = true; this.yelledAt = true; this.alert = true; this.omat.color.set(0xff1a10); G.struggle = { r: this, t: 3.0, n: 0, need: 8 }; this.play('Jog_Fwd_Loop', { fade: 0.05 }); AU.play('fd_barge1', { vol: 1.1, rate: 0.8 }); AU.play('fd_breath_m', { vol: 1, rate: 1.4 }); G.shake = 0.8; G.staticBurst = 0.6; window.UI && UI.sub('SUSPECT: "DIE, PIG!"', 1.5); }
@@ -120,7 +121,8 @@ export class Robber extends Person {
     this.baseUpdate(dt);
     if (!this.dead) { if (this.cuffed) this.poseCuffed(); else if (this.surrendered) this.poseHandsUp(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
     // mask & gun follow bones
-    if (this.B.head) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, 0.085).addScaledVector(ff, 0.012); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+    if (this.B.head) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+    if (this.vest && this.B.spine_03 && this.B.pelvis) { const sp = this.B.spine_03.getWorldPosition(V()); const up = V().subVectors(sp, this.B.pelvis.getWorldPosition(V())).normalize(); let f = this.fwd(); f = V().copy(f).addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); const rr = V().crossVectors(up, f).normalize(); this.vest.position.copy(sp).addScaledVector(up, -0.06).addScaledVector(f, 0.025); this.vest.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr, up, f)); }
     if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
     else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
     this.syncHB();

@@ -1,3 +1,5 @@
+import { FPBody, helmetBrim } from './fpbody.js';
+import { Intro } from './intro.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -90,9 +92,11 @@ function initPreview() {
   pv = { r, s, cam, rig, mixer, carrier, helmet, bones, gL, gR, cv, t: 0 }; paintPreview();
 }
 function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.traverse((m) => { if (m.isMesh) { m.material.color.setHex(c); m.material.map = m.material.map; if (rough) m.material.roughness = rough; } });
+  if (pv.gunK !== LO.primary) { if (pv.gun) pv.s.remove(pv.gun); const d = WEAPONS[LO.primary]; const src = A.models[d.model]; pv.gunK = LO.primary; if (src) { const o = src.scene.clone(true); o.traverse((q) => { if (q.isMesh) q.material = new THREE.MeshStandardMaterial({ color: 0x1e1f21, roughness: 0.45, metalness: 0.7 }); }); const inner = new THREE.Group(); inner.add(o); inner.rotation.set(...d.rot); const bb = new THREE.Box3().setFromObject(inner); const sz = bb.getSize(new THREE.Vector3()); const sc = (d.len || 0.84) / Math.max(sz.x, sz.y, sz.z); inner.scale.setScalar(sc); const bb2 = new THREE.Box3().setFromObject(inner); inner.position.sub(bb2.getCenter(new THREE.Vector3())); inner.position.z += (d.len || 0.84) * 0.15; const g = new THREE.Group(); g.add(inner); g.rotation.order = 'YXZ'; pv.s.add(g); pv.gun = g; } }
   tint(pv.carrier, COLORS[LO.armor][1], 0.85); tint(pv.helmet, COLORS[LO.helmet][1], 0.5); pv.gL.material.color.setHex(GLOVES[LO.gloves]); pv.gR.material.color.setHex(GLOVES[LO.gloves]); }
 function drawPreview(dt) { if (!pv || $('cust').classList.contains('hidden')) return; const { r, cv, cam } = pv; const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   pv.t += dt; pv.mixer.update(dt); pv.rig.rotation.y = Math.sin(pv.t * 0.4) * 0.6; pv.rig.updateMatrixWorld(true); const v = new THREE.Vector3(), q = new THREE.Quaternion();
+  if (pv.gun && pv.bones.hr) { pv.bones.hr.getWorldPosition(v); pv.gun.position.copy(v).add(new THREE.Vector3(0.02, 0.02, 0.06).applyAxisAngle(new THREE.Vector3(0, 1, 0), pv.rig.rotation.y)); pv.gun.rotation.set(-0.75, pv.rig.rotation.y + Math.PI + 0.25, 0); }
   if (pv.bones.chest && pv.carrier) { pv.bones.chest.getWorldPosition(v); pv.carrier.position.copy(v).add(new THREE.Vector3(0, -0.12, 0.02).applyAxisAngle(new THREE.Vector3(0, 1, 0), pv.rig.rotation.y)); pv.carrier.rotation.y = pv.rig.rotation.y; }
   if (pv.bones.head && pv.helmet) { pv.bones.head.getWorldPosition(v); pv.helmet.position.copy(v).add(new THREE.Vector3(0, 0.13, 0.0)); pv.helmet.rotation.y = pv.rig.rotation.y; }
   if (pv.bones.hl) pv.bones.hl.getWorldPosition(pv.gL.position); if (pv.bones.hr) pv.bones.hr.getWorldPosition(pv.gR.position);
@@ -112,10 +116,11 @@ function start() {
   G.stats = { shots: 0, hits: 0, arrested: 0, neutralized: 0, rescued: 0, hostageHit: 0, roeViol: 0, t0: performance.now() };
   buildMap(Q); spawnPeople();
   P = new Player(1.8, 13.5, 0.05); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
-  W = new Arsenal(LO); G.arsenal = W;
+  W = new Arsenal(LO); G.arsenal = W; G.fpbody = new FPBody(LO); G.brim = helmetBrim(G.vmScene, COLORS[LO.helmet][1]);
+  const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); it.onDone = () => { IN.mash = 0; }; }
   for (const [n, p, v] of G.soundSpots) AU.loop(n, p, v); for (const [p, f, v] of G.humSpots) AU.hum(p, f, v); AU.ambience();
   G.playing = true; lock(); sessionStorage.removeItem('vcam.next');
-  setTimeout(() => { AU.play('mc_squelch', { vol: 0.5, offset: 0, dur: 0.5 }); const l = 'Dispatch to SF-Unit 04: 2-11 in progress, Quik Stop, 4th and Delmar. Multiple armed suspects inside, clerk possibly held. You are first on scene. Use caution.'; UI.sub('DISPATCH: "' + l + '"', 9); AU.speak(l, { rate: 1.12, pitch: 0.85 }); const st = AU.loop('mc_static', null, 0.05); setTimeout(() => { if (st) st.gain.value = 0; AU.play('radio_end', { vol: 0.4 }); }, 9000); }, 900);
+  if (noIntro) setTimeout(() => { AU.play('mc_squelch', { vol: 0.5, offset: 0, dur: 0.5 }); const l = 'Dispatch to SF-Unit 04: 2-11 in progress, Quik Stop, 4th and Delmar. Multiple armed suspects inside, clerk possibly held. You are first on scene. Use caution.'; UI.sub('DISPATCH: "' + l + '"', 9); AU.speak(l, { rate: 1.12, pitch: 0.85 }); const st = AU.loop('mc_static', null, 0.05); setTimeout(() => { if (st) st.gain.value = 0; AU.play('radio_end', { vol: 0.4 }); }, 9000); }, 900);
 }
 
 // ---------- interaction ----------
@@ -176,7 +181,7 @@ function frame(now) {
   if (!started) return;
   if (G.playing || G.ending) {
     G.time += dt; pollKeys();
-    if (G.struggle && !P.dead) struggle(dt); else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
+    if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud();
     for (const d of G.doors) d.update(dt); fx.update(dt);
@@ -185,7 +190,7 @@ function frame(now) {
     const ph = Math.floor(G.time * 3.2) % 2; if (G.police) { if (G.police.length > 1) { G.police[0].intensity = ph ? 26 : 0; G.police[1].intensity = ph ? 0 : 26; } else { G.police[0].color.setHex(ph ? 0xff1020 : 0x1040ff); G.police[0].intensity = 22; } }
     if (G.lightbar) { G.lightbar.red.color.setHex(ph ? 0xff2020 : 0x300000); G.lightbar.blue.color.setHex(ph ? 0x000030 : 0x2040ff); }
     if (G.openSign) G.openSign.opacity = Math.random() < 0.02 ? 0.2 : 1; if (G.monitor) G.monitor.color.setScalar(0.75 + Math.random() * 0.25);
-    vmCam.position.set(0, 0, 0); vmCam.quaternion.identity(); vmCam.rotation.z = 0; vmAmb.intensity = 0.06 + (P.flash ? 0.1 : 0) + 0.25 * Math.max(0, ...[0].concat(G.lit.map((s) => (s.on() ? Math.max(0, 1 - Math.hypot(P.pos.x - s.x, P.pos.z - s.z) / s.r) : 0)))); vmBeam.intensity = P.flash ? 0.8 : 0;
+    vmCam.position.set(0, 0, 0); vmCam.quaternion.identity(); vmCam.rotation.z = 0; vmAmb.intensity = 0.06 + (P.flash ? 0.1 : 0) + 0.25 * Math.max(0, ...[0].concat(G.lit.map((s) => (s.on() ? Math.max(0, 1 - Math.hypot(P.pos.x - s.x, P.pos.z - s.z) / s.r) : 0)))); vmBeam.intensity = P.flash ? 0.05 : 0;
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
@@ -195,5 +200,6 @@ requestAnimationFrame(frame);
 // ---------- debug/test API ----------
 window.VCAM = { G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; },
   tp(x, z, yaw = null, pitch = 0) { P.pos.set(x, 0, z); if (yaw !== null) P.yaw = yaw; P.pitch = pitch; },
-  press(k) { IN.press.add(k); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
+  press(k) { IN.press.add(k); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
   doors() { return G.doors.map((d) => ({ name: d.name, a: +(d.a * 57.3).toFixed(1), locked: d.locked, state: d.state })); } };
+document.getElementById('bSkip').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (G.intro) G.intro.skip(); });
