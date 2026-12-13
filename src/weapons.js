@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, A, raycastSolids, emit } from './state.js';
 import { AU } from './audio.js';
-import { FPArms } from './fparms.js';
+import { FPViewArms } from './fpviewarms.js';
 // ---------- particles / impacts ----------
 const spr = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
 const holeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.25, 'rgba(10,8,6,0.95)'); gr.addColorStop(0.5, 'rgba(40,35,30,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -80,7 +80,7 @@ export class Arsenal {
       U.hip = new THREE.Vector3(...d.hip).sub(U.grip); U.ads = new THREE.Vector3(-U.sight.x, -U.sight.y, -U.adsD - U.sight.z);
       if (d.shotgun) { const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.065, 12), new THREE.MeshStandardMaterial({ color: 0x9a1a14, roughness: 0.5 })); sh.rotation.x = Math.PI / 2; sh.visible = false; gr.add(sh); U.shell = sh; }
       gr.visible = false; this.root.add(gr); this.models[k] = gr; }
-    this.arms = new FPArms(this.vs, gc, sc);
+    this.arms = new FPViewArms(this.vs, gc, sc);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: spr, color: 0xffc070, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.scale.setScalar(0.25); this.flash.visible = false; this.root.add(this.flash);
     this.mlight = new THREE.PointLight(0xffb060, 0, 14, 1.4); G.scene.add(this.mlight);
     this.vmLight = new THREE.PointLight(0xffb060, 0, 3, 1.5); this.vs.add(this.vmLight);

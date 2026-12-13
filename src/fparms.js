@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { A } from './state.js';
-import { buildGloves } from './glove.js';
 // Real rigged operator (the Customize / player model, Quaternius UAL mannequin) used for first-person arms,
 // the look-down body and the seated teammates. 2-bone IK to palm anchors + palm-aligned wrist + measured finger curl.
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
@@ -56,7 +55,7 @@ export function hideBones(B, names) { for (const n of names) if (B[n]) B[n].scal
 
 // ---------------- first-person arms ----------------
 export class FPArms {
-  constructor(vs, gloveHex, sleeveHex) { const { o, B } = cloneRig(); this.o = o; this.B = B; const gl = buildGloves(o, gloveHex); this.gloves = gl && gl.mesh; const hw = gl && gl.info.R ? gl.info.R.hw : 0.06; tintRig(o, gloveHex, sleeveHex, { env: 0.6, rough: 0.8, armsOnly: true, foldK: 2 * Math.PI / (hw * 0.55) });
+  constructor(vs, gloveHex, sleeveHex) { const { o, B } = cloneRig(); this.o = o; this.B = B; const hw = 0.06; tintRig(o, gloveHex, sleeveHex, { env: 0.6, rough: 0.8, armsOnly: true, foldK: 2 * Math.PI / (hw * 0.55) });
     o.rotation.y = Math.PI; o.position.set(0, -1.6, -0.06); vs.add(o); o.updateMatrixWorld(true); hideBones(B, ['head', 'neck']);
     measureHand(B, 'L'); measureHand(B, 'R'); this.chain = ['shoulderL', 'shoulderR', 'upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'].map((n) => B[n]); }
   solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain);
