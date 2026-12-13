@@ -35,8 +35,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(); G.scene = scene;
 const camera = new THREE.PerspectiveCamera(86, innerWidth / innerHeight, 0.05, 120); G.camera = camera; scene.add(camera);
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
-G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.01, 10); G.vmScene.environment = scene.environment;
-const vmAmb = new THREE.AmbientLight(0xffffff, 0.15); G.vmScene.add(vmAmb); const vmKey = new THREE.DirectionalLight(0xfff4e8, 0.6); vmKey.position.set(0.3, 1, 0.6); G.vmScene.add(vmKey); const vmBeam = new THREE.PointLight(0xfff0e0, 0.6, 1.5, 2); vmBeam.position.set(0.1, 0.05, -0.5); G.vmScene.add(vmBeam);
+G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10); G.vmScene.environment = scene.environment;
+const vmAmb = new THREE.AmbientLight(0xffffff, 0.15); G.vmScene.add(vmAmb); const vmFill = new THREE.DirectionalLight(0xdfe6ff, 0.55); vmFill.position.set(-0.4, 0.3, -1); G.vmScene.add(vmFill); const vmRim = new THREE.DirectionalLight(0xffffff, 0.45); vmRim.position.set(0.8, 0.6, 0.6); G.vmScene.add(vmRim); const vmKey = new THREE.DirectionalLight(0xfff4e8, 0.6); vmKey.position.set(0.3, 1, 0.6); G.vmScene.add(vmKey); const vmBeam = new THREE.PointLight(0xfff0e0, 0.6, 1.5, 2); vmBeam.position.set(0.1, 0.05, -0.5); G.vmScene.add(vmBeam);
 const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: [
@@ -53,7 +53,7 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
     ' if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);',
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 66 : 62; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
 addEventListener('resize', resize); resize();
 
 // ---------- menu / settings ----------
@@ -190,7 +190,7 @@ function frame(now) {
     const ph = Math.floor(G.time * 3.2) % 2; if (G.police) { if (G.police.length > 1) { G.police[0].intensity = ph ? 26 : 0; G.police[1].intensity = ph ? 0 : 26; } else { G.police[0].color.setHex(ph ? 0xff1020 : 0x1040ff); G.police[0].intensity = 22; } }
     if (G.lightbar) { G.lightbar.red.color.setHex(ph ? 0xff2020 : 0x300000); G.lightbar.blue.color.setHex(ph ? 0x000030 : 0x2040ff); }
     if (G.openSign) G.openSign.opacity = Math.random() < 0.02 ? 0.2 : 1; if (G.monitor) G.monitor.color.setScalar(0.75 + Math.random() * 0.25);
-    vmCam.position.set(0, 0, 0); vmCam.quaternion.identity(); vmCam.rotation.z = 0; vmAmb.intensity = 0.06 + (P.flash ? 0.1 : 0) + 0.25 * Math.max(0, ...[0].concat(G.lit.map((s) => (s.on() ? Math.max(0, 1 - Math.hypot(P.pos.x - s.x, P.pos.z - s.z) / s.r) : 0)))); vmBeam.intensity = P.flash ? 0.05 : 0;
+    vmCam.position.set(0, 0, 0); vmCam.quaternion.identity(); vmCam.rotation.z = 0; if (G.vmDebug) { vmCam.position.set(...G.vmDebug.p); vmCam.lookAt(new THREE.Vector3(...G.vmDebug.t)); } vmAmb.intensity = 0.06 + (P.flash ? 0.1 : 0) + 0.25 * Math.max(0, ...[0].concat(G.lit.map((s) => (s.on() ? Math.max(0, 1 - Math.hypot(P.pos.x - s.x, P.pos.z - s.z) / s.r) : 0)))); vmBeam.intensity = P.flash ? 0.05 : 0;
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
@@ -198,7 +198,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
-window.VCAM = { THREE, A, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; },
+window.VCAM = { THREE, A, vmCam, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; },
   tp(x, z, yaw = null, pitch = 0) { P.pos.set(x, 0, z); if (yaw !== null) P.yaw = yaw; P.pitch = pitch; },
   press(k) { IN.press.add(k); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
   doors() { return G.doors.map((d) => ({ name: d.name, a: +(d.a * 57.3).toFixed(1), locked: d.locked, state: d.state })); } };

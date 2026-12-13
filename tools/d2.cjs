@@ -1,0 +1,10 @@
+module.exports = async ({ ev }) => {
+  console.log(await ev(String.raw`(()=>{const T=VCAM.THREE; const out={};
+  const stats=(name, filt)=>{ const o=VCAM.A.models[name].scene; o.updateMatrixWorld(true); const bb=new T.Box3(); let n=0; const v=new T.Vector3(); const c=new T.Vector3(); o.traverse(m=>{ if(!m.isMesh||!m.visible) return; if(/_b$|magazine_empty|bullet/.test(m.name)||/_b$|magazine_empty|bullet/.test(m.parent&&m.parent.name)) return; const p=m.geometry.attributes.position; for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld); if(filt(v,m)){ bb.expandByPoint(v); c.add(v); n++; } } }); if(!n) return 'none'; c.multiplyScalar(1/n); return {n, min:bb.min.toArray().map(x=>+x.toFixed(3)), max:bb.max.toArray().map(x=>+x.toFixed(3)), c:c.toArray().map(x=>+x.toFixed(3))}; };
+  const nb=(name,node)=>{ const o=VCAM.A.models[name].scene; let r=null; o.traverse(q=>{ if(q.name===node){ const b=new T.Box3().setFromObject(q); r={min:b.min.toArray().map(x=>+x.toFixed(3)),max:b.max.toArray().map(x=>+x.toFixed(3))}; } }); return r; };
+  out.m4 = { trig: nb('ol_m4a1','Trigger'), mag: nb('ol_m4a1','Magazine'), grip: stats('ol_m4a1',(v)=>v.z>0.035&&v.z<0.13&&v.y<-0.05), guard: stats('ol_m4a1',(v)=>v.z<-0.12&&v.z>-0.33&&v.y<0.06), top: stats('ol_m4a1',(v)=>v.z>0.0&&v.z<0.12&&v.y>0.05), front: stats('ol_m4a1',(v)=>v.z<-0.3&&v.z>-0.36&&v.y>0.03) };
+  out.sg = { trig: nb('ol_shotgun','Trigger'), fore: nb('ol_shotgun','Fore_Stock'), grip: stats('ol_shotgun',(v)=>v.z>0.4&&v.z<0.56&&v.y<-0.06), top: stats('ol_shotgun',(v)=>v.z>0.2&&v.z<0.35&&v.y>0.03) };
+  out.mk = { trig: nb('ol_makarov','Trigger'), mag: nb('ol_makarov','Magazine'), slide: nb('ol_makarov','Slide'), body: nb('ol_makarov','Body'), grip: stats('ol_makarov',(v)=>v.y<-0.0&&v.z>-0.02) };
+  const S=VCAM.A.models.service_pistol.scene; out.svc = { trig: nb('service_pistol','service_pistol_trigger_a'), mag: nb('service_pistol','service_pistol_magazine_loaded'), slide: nb('service_pistol','service_pistol_slide_a'), body: nb('service_pistol','service_pistol_pistol_a') };
+  return JSON.stringify(out); })()`));
+};
