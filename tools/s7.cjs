@@ -1,0 +1,1 @@
+module.exports = async ({ ev, wait, shot }) => { await ev('VCAM.start()'); await wait(5000); console.log('live ok', await ev('VCAM.G.people.length'), await ev('document.title')); await shot('live'); };
