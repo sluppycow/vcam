@@ -66,3 +66,5 @@ body.touch .xpPop{font-size:13px}
 @keyframes pulse{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(1.06)}}
 #bMash{display:none;left:50%;top:52%;transform:translateX(-50%);width:150px;height:84px;font-size:15px;background:rgba(200,20,10,.6);border:2px solid #ff3a2a}
 body.touch.struggling #bMash{display:block;animation:pulse2 .35s infinite alternate}@keyframes pulse2{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(1.08)}}
+body.touch #sub{bottom:auto;top:31%;max-width:46%;font-size:11px;padding:3px 8px}
+#cust{background:#050607}

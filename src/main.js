@@ -85,7 +85,7 @@ function initPreview() {
   const mixer = new THREE.AnimationMixer(rig); const clip = A.models.agent_rig.animations.find((c) => c.name === 'Idle_Loop'); if (clip) mixer.clipAction(clip).play();
   const fit = (name, w) => { const g = A.models[name]; if (!g) return null; const o = g.scene.clone(true); o.traverse((m) => { if (m.isMesh) m.material = m.material.clone(); }); const bb = new THREE.Box3().setFromObject(o); const sz = bb.getSize(new THREE.Vector3()); const c = bb.getCenter(new THREE.Vector3()); const wrap = new THREE.Group(); o.position.sub(c); wrap.add(o); wrap.scale.setScalar(w / sz.x); s.add(wrap); return wrap; };
   const carrier = fit('gear_carrier', 0.5), helmet = fit('gear_helmet', 0.27);
-  const bones = {}; rig.traverse((b) => { if (b.isBone) { if (/spine\.003|spine_03|chest/i.test(b.name) && !bones.chest) bones.chest = b; if (/head$/i.test(b.name)) bones.head = b; if (/hand\.?_?L$|hand_l/i.test(b.name)) bones.hl = b; if (/hand\.?_?R$|hand_r/i.test(b.name)) bones.hr = b; } });
+  const bones = {}; rig.traverse((b) => { if (b.isBone) { if (/spine\.?003|spine_03/i.test(b.name)) bones.chest = b; if (/head$/i.test(b.name)) bones.head = b; if (/hand\.?_?L$|hand_l/i.test(b.name)) bones.hl = b; if (/hand\.?_?R$|hand_r/i.test(b.name)) bones.hr = b; } });
   const gl = (b) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), new THREE.MeshStandardMaterial({ roughness: 0.8 })); m.scale.set(1, 1.2, 0.8); s.add(m); return m; }; const gL = gl(), gR = gl();
   pv = { r, s, cam, rig, mixer, carrier, helmet, bones, gL, gR, cv, t: 0 }; paintPreview();
 }
@@ -129,7 +129,7 @@ function interact(dt) {
   if (pressed.has('reload')) W.reload(P); if (pressed.has('w1')) W.select(0); if (pressed.has('w2')) W.select(1); if (pressed.has('swap')) W.swap();
   yellCd -= dt; if (pressed.has('yell') && yellCd <= 0) { yellCd = 1.6; const l = ['POLICE! DROP THE WEAPON!', 'POLICE! GET ON THE GROUND! NOW!', 'DROP IT! HANDS WHERE I CAN SEE THEM!'][G.yells = ((G.yells || 0) + 1) % 3]; UI.sub('YOU: "' + l + '"', 2); AU.speak(l, { rate: 1.25, pitch: 0.75, vol: 1 }); for (const p of G.people) if (p.kind === 'robber') p.yelled(P); }
   if (pressed.has('breach')) { const d = nearestDoor(1.8); if (d) { const r = d.kick(P); UI.warn(r === 'HOLDS' ? 'DOOR HOLDS — KICK AGAIN' : r === 'ALREADY OPEN' ? 'ALREADY OPEN' : 'BREACH! ' + d.name, 'amber', 1.2); } }
-  if (per) { UI.prompt(per.kind === 'hostage' ? 'HOLD <kbd>F</kbd> SECURE HOSTAGE' : 'HOLD <kbd>F</kbd> CUFF SUSPECT'); if (useHeld) { holdK += dt / 1.0; UI.progress(holdK, per.kind === 'hostage' ? 'SECURING...' : 'CUFFING...'); if (holdK >= 1) { holdK = 0; useHeld = false; per.kind === 'hostage' ? per.secure() : per.cuff(); UI.progress(0); UI.warn(per.kind === 'hostage' ? 'HOSTAGE SECURED' : 'SUSPECT IN CUSTODY', 'green', 1.6); } } else { holdK = 0; UI.progress(0); } }
+  if (per) { UI.prompt(per.kind === 'hostage' ? 'HOLD <kbd>F</kbd> SECURE HOSTAGE' : 'HOLD <kbd>F</kbd> CUFF SUSPECT'); if (useHeld) { holdK += dt / 0.9; UI.progress(holdK, per.kind === 'hostage' ? 'SECURING...' : 'CUFFING...'); if (holdK >= 1) { holdK = 0; useHeld = false; per.kind === 'hostage' ? per.secure() : per.cuff(); UI.progress(0); UI.warn(per.kind === 'hostage' ? 'HOSTAGE SECURED' : 'SUSPECT IN CUSTODY', 'green', 1.6); } } else { holdK = 0; UI.progress(0); } }
   else { holdK = 0; UI.progress(0);
     if (door) { const dg = Math.abs(door.a) * 57.3; const st = door.locked ? 'LOCKED · <kbd>B</kbd> BREACH' : dg < 8 ? '<kbd>F</kbd> PEEK · <kbd>B</kbd> BREACH' : dg < 50 ? '<kbd>F</kbd> OPEN · <kbd>B</kbd> BREACH' : '<kbd>F</kbd> CLOSE'; UI.prompt(door.name + '<br>' + (isTouch ? st.replace(/<kbd>F<\/kbd>/, 'PEEK btn:').replace(/<kbd>B<\/kbd>/, '') : st));
       if (pressed.has('use')) { useHeld = false; const r = dg < 8 ? door.peek(P) : dg < 50 ? door.open(P) : door.close(); if (r === 'LOCKED') UI.warn('LOCKED — BREACH IT', 'amber', 1.2); } }
@@ -161,7 +161,7 @@ $('dReplay').onclick = () => { sessionStorage.setItem('vcam.next', '1'); locatio
 $('dNext').onclick = () => { sessionStorage.setItem('vcam.seed', String((seed * 7919 + 13) % 1e9)); sessionStorage.setItem('vcam.next', '1'); location.reload(); };
 $('dMenu').onclick = () => { sessionStorage.removeItem('vcam.seed'); location.reload(); };
 function struggle(dt) {
-  const S = G.struggle, r = S.r; let n = 0; for (const k of IN.press) if (k === 'use' || k === 'mash') n++; IN.press.clear(); S.n += n; S.t -= dt;
+  const S = G.struggle, r = S.r; if (!S.started) { S.started = true; IN.mash = 0; } let n = IN.mash || 0; IN.mash = 0; IN.press.clear(); S.n += n; S.t -= dt;
   const el = $('struggle'); el.classList.add('show'); el.querySelector('i').style.width = Math.min(100, S.n / S.need * 100) + '%'; el.querySelector('b').textContent = Math.max(0, S.t).toFixed(1) + 's';
   const to = new THREE.Vector3().subVectors(r.headPos(), camera.position); P.yaw += (Math.atan2(-to.x, -to.z) - P.yaw) * Math.min(1, dt * 8); P.pitch += (Math.atan2(to.y, Math.hypot(to.x, to.z)) - P.pitch) * Math.min(1, dt * 8); G.shake = Math.max(G.shake, 0.25); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
   if (n && Math.random() < 0.5) AU.play('fd_barge1', { vol: 0.4, rate: 1.4 + Math.random() * 0.4 });

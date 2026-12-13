@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 export const G = { scene: null, camera: null, solids: [], boxes: [], doors: [], people: [], lit: [], lights: [], flick: [], time: 0, stats: null, settings: null, playing: false, events: [], shake: 0 };
 export const A = { tex: {}, models: {} };
 export const TEX = ['worn_tile_floor','long_white_tiles','concrete_wall_006','dirty_concrete','mc_floor_wet','painted_metal_shutter','blue_metal_plate','ph_walnut','dark_brick_wall','rusty_painted_metal','rough_concrete','acg_cloth'];
-export const MODELS = ['mc_pistol','mc_light','ar_carbine_base','service_pistol','cardboard_box_01','mounted_fluorescent_lights','power_box_01','metal_trash_can','WetFloorSign_01','plastic_crate_03','korean_fire_extinguisher_01','fire_alarm','metal_toolbox','wooden_crate_01','plastic_bottle_gallon','plastic_monobloc_chair_01','trashbag','survivor_commuter_lo','survivor_woman_lo','survivor_worker_lo'];
+export const MODELS = ['mc_pistol','mc_light','ar_carbine_base','service_pistol','cardboard_box_01','mounted_fluorescent_lights','power_box_01','metal_trash_can','WetFloorSign_01','plastic_crate_03','korean_fire_extinguisher_01','fire_alarm','metal_toolbox','wooden_crate_01','plastic_bottle_gallon','plastic_monobloc_chair_01','trashbag','survivor_commuter_lo','survivor_woman_lo','survivor_worker_lo','mc_shotgun','agent_rig','gear_helmet','gear_carrier'];
 export async function loadAssets(q, prog) {
   const res = q === 'low' ? '512' : '1k'; const tl = new THREE.TextureLoader(); const gl = new GLTFLoader();
   const jobs = []; let done = 0; const total = TEX.length * 3 + MODELS.length; const tick = () => prog && prog(++done / total);
