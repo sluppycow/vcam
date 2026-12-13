@@ -35,7 +35,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 const scene = new THREE.Scene(); G.scene = scene;
 const camera = new THREE.PerspectiveCamera(86, innerWidth / innerHeight, 0.05, 120); G.camera = camera; scene.add(camera);
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
-G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10); G.vmScene.environment = scene.environment;
+G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10); G.vmCam = vmCam; G.vmScene.environment = scene.environment;
 const vmAmb = new THREE.AmbientLight(0xffffff, 0.15); G.vmScene.add(vmAmb); const vmFill = new THREE.DirectionalLight(0xdfe6ff, 0.55); vmFill.position.set(-0.4, 0.3, -1); G.vmScene.add(vmFill); const vmRim = new THREE.DirectionalLight(0xffffff, 0.45); vmRim.position.set(0.8, 0.6, 0.6); G.vmScene.add(vmRim); const vmKey = new THREE.DirectionalLight(0xfff4e8, 0.6); vmKey.position.set(0.3, 1, 0.6); G.vmScene.add(vmKey); const vmBeam = new THREE.PointLight(0xfff0e0, 0.6, 1.5, 2); vmBeam.position.set(0.1, 0.05, -0.5); G.vmScene.add(vmBeam);
 const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
@@ -53,7 +53,7 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
     ' if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);',
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
 const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
 addEventListener('resize', resize); resize();
 
 // ---------- menu / settings ----------

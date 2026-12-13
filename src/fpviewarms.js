@@ -40,12 +40,34 @@ export class FPViewArms {
     this.chain = ['clavicleL', 'clavicleR', 'deltoidL', 'deltoidR', 'upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'].map((x) => B[x]).filter(Boolean);
   }
   solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain);
-    const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const W = (v) => v.clone().applyQuaternion(gq).normalize();
-    for (const s of ['R', 'L']) { const T = s === 'R' ? U.rh : U.lh; const ud = T.userData; const palm = T.getWorldPosition(new THREE.Vector3()); const f = W(ud.f), t = W(ud.t); const h = B['hand' + s]; if (!h) continue;
-      const wrist = wristFor(h, palm, f, t); const pole = wrist.clone().add(W(ud.pole || (s === 'R' ? new THREE.Vector3(0.6, -0.8, 0.2) : new THREE.Vector3(-0.3, -1, 0.1))).multiplyScalar(0.5));
-      const end = this.E[s]; twoBoneIK(B['upper_arm' + s], B['forearm' + s], end, wrist, pole); end.updateMatrixWorld(true);
-      const ew = end.getWorldPosition(new THREE.Vector3()); h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(ew)); h.updateMatrixWorld(true);
-      orientHand(h, f, t); curl(B, s, ud.curl || {});
-      if (ud.aim) for (const kk in ud.aim) { const nm = kk === 'thumb' ? 'thumb' : 'f_' + kk; const b0 = B[nm + '01' + s], b2 = B[nm + '03' + s]; if (b0 && b2) aimBoneTo(b0, b2, gr.localToWorld(new THREE.Vector3(...ud.aim[kk]))); } }
+    const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const W = (v) => v.clone().applyQuaternion(gq).normalize(); const WP = (o) => o.getWorldPosition(new THREE.Vector3());
+    const LF = THREE.MathUtils.degToRad(65), LD = THREE.MathUtils.degToRad(30); this.wrist = this.wrist || {};
+    // wrist angles measured on the real bones: forearm line vs hand line (wrist -> middle knuckle), split into flexion/extension and radial/ulnar deviation
+    const angs = (fd, hd, nW) => { const rad = new THREE.Vector3().crossVectors(nW, hd).normalize(); return { flex: Math.atan2(fd.dot(nW), fd.dot(hd)), dev: Math.atan2(fd.dot(rad), fd.dot(hd)) }; };
+    const over = (a) => Math.hypot(a.flex / LF, a.dev / LD); // >1 = past the human limit (+-65deg flex/ext, +-30deg deviation)
+    for (const s of ['R', 'L']) { const T = s === 'R' ? U.rh : U.lh; const ud = T.userData; const palm = T.getWorldPosition(new THREE.Vector3()); let f = W(ud.f), t = W(ud.t); const h = B['hand' + s]; if (!h) continue;
+      const ua = B['upper_arm' + s], fa = B['forearm' + s], end = this.E[s], mid = B['f_middle01' + s];
+      this.twRef = this.twRef || {}; if (!this.twRef[s]) { h.updateMatrixWorld(true); this.twRef[s] = h.userData.palmar.clone().applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion()).invert()); }
+      const wrist = wristFor(h, palm, f, t);
+      const place = (pole) => { twoBoneIK(ua, fa, end, wrist, pole); end.updateMatrixWorld(true); const ew = WP(end); h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(ew)); h.updateMatrixWorld(true); orientHand(h, f, t); curl(B, s, ud.curl || {}); };
+      const measure = () => { h.updateMatrixWorld(true); const hp = WP(h); const hd = WP(mid).sub(hp).normalize(); const nW = h.userData.palmar.clone().applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())); nW.addScaledVector(hd, -nW.dot(hd)).normalize(); const fd = hp.clone().sub(WP(fa)).normalize(); return { hd, nW, fd }; };
+      const pref = W(ud.pole || (s === 'R' ? new THREE.Vector3(0.6, -0.8, 0.2) : new THREE.Vector3(-0.3, -1, 0.1)));
+      place(wrist.clone().addScaledVector(pref, 0.5)); let M = measure();
+      // pick the elbow (pole) on the reachable circle that keeps the wrist closest to straight, with a mild preference for elbows down/out
+      const S = WP(ua), a = S.distanceTo(WP(fa)), b = WP(fa).distanceTo(WP(end)); const dv = wrist.clone().sub(S); const d = Math.min(Math.max(dv.length(), 1e-4), a + b - 1e-4); const u = dv.clone().normalize();
+      const x = (a * a - b * b + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, a * a - x * x)); const p1 = pref.clone().addScaledVector(u, -pref.dot(u)).normalize(), p2 = new THREE.Vector3().crossVectors(u, p1); let best = null;
+      for (let i = 0; i < 24; i++) { const th = (i / 24) * Math.PI * 2; const p = p1.clone().multiplyScalar(Math.cos(th)).addScaledVector(p2, Math.sin(th)); const E = S.clone().addScaledVector(u, x).addScaledVector(p, hh);
+        const A = angs(wrist.clone().sub(E).normalize(), M.hd, M.nW); const up = Math.max(0, E.y - S.y); const cost = 4 * Math.pow(Math.max(0, over(A) - 0.95), 2) + 0.5 * (1 - Math.cos(th)) + 10 * up * up / (a * a); if (!best || cost < best.cost) best = { cost, E, th }; }
+      if (best.th !== 0) { resetBones([ua, fa]); place(best.E); M = measure(); }
+      { // pronation/supination comes from twisting the forearm, not the wrist: roll the forearm about its own axis to match the hand
+        const rW = this.twRef[s].clone().applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion())); const ax = M.fd; const r1 = rW.addScaledVector(ax, -rW.dot(ax)).normalize(), n1 = M.nW.clone().addScaledVector(ax, -M.nW.dot(ax)).normalize();
+        const tw = Math.atan2(new THREE.Vector3().crossVectors(r1, n1).dot(ax), r1.dot(n1)); if (Math.abs(tw) > 0.02) { const qw = new THREE.Quaternion().setFromAxisAngle(ax, tw); const pq = fa.parent.getWorldQuaternion(new THREE.Quaternion()); const wq = fa.getWorldQuaternion(new THREE.Quaternion()); fa.quaternion.copy(pq.invert().multiply(qw.multiply(wq))); fa.updateMatrixWorld(true); const ew = WP(end); h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(ew)); h.updateMatrixWorld(true); orientHand(h, f, t); curl(B, s, ud.curl || {}); M = measure(); } this.twist = this.twist || {}; this.twist[s] = +THREE.MathUtils.radToDeg(tw).toFixed(0); }
+      let A = angs(M.fd, M.hd, M.nW); const A0 = A, o0 = over(A);
+      if (o0 > 1) { // hard limit: turn the hand back toward the forearm line until it is at the limit
+        const ang = M.hd.angleTo(M.fd), lim = ang / o0; const ax = new THREE.Vector3().crossVectors(M.hd, M.fd).normalize(); const q = new THREE.Quaternion().setFromAxisAngle(ax, ang - lim); f = f.clone().applyQuaternion(q); t = t.clone().applyQuaternion(q); orientHand(h, f, t); curl(B, s, ud.curl || {}); M = measure(); A = angs(M.fd, M.hd, M.nW); }
+      const dg = (r) => +THREE.MathUtils.radToDeg(r).toFixed(1); this.wrist[s] = { flex: dg(A.flex), dev: dg(A.dev), raw: [dg(A0.flex), dg(A0.dev)], clamped: o0 > 1 };
+      // finger aim targets, rejected if they would hyperextend a finger (fingers only flex toward the palm)
+      if (ud.aim) for (const kk in ud.aim) { const nm = kk === 'thumb' ? 'thumb' : 'f_' + kk; const b0 = B[nm + '01' + s], b2 = B[nm + '03' + s]; if (!b0 || !b2) continue; const q0 = b0.quaternion.clone(); aimBoneTo(b0, b2, gr.localToWorld(new THREE.Vector3(...ud.aim[kk])));
+        if (kk !== 'thumb') { const dir = WP(b2).sub(WP(b0)).normalize(); const bend = Math.atan2(dir.dot(M.nW), dir.dot(M.hd)); if (bend < -0.05 || bend > 1.75) { b0.quaternion.copy(q0); b0.updateMatrixWorld(true); } } } }
   }
 }
