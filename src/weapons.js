@@ -44,7 +44,7 @@ export class Arsenal {
     const gm = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.75, envMapIntensity: 0.7 });
     for (const k of this.list) { const d = WEAPONS[k]; this.state[k] = { ammo: d.mag, reserve: d.mag * 4 };
       const gr = new THREE.Group(); const src = A.models[d.model]; const c = src ? src.scene.clone(true) : new THREE.Group(); gr.add(c);
-      c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 0.55; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } });
+      c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 0.55; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } });
       c.rotation.set(...(d.rot || [0, 0, 0])); const bb = visBox(gr); const len = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y; const U = gr.userData; U.bb = bb; U.c = c; const V = (a) => new THREE.Vector3(...a);
       let mg = null; c.traverse((o) => { if (!mg && /^magazine$|pistol_magazine|magazine_loaded$/i.test(o.name)) mg = o; }); if (mg) { mg.userData.rest = mg.position.clone(); U.mag = mg; }
       const R = d.rig;
