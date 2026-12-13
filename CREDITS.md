@@ -39,3 +39,6 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 ## v3 weapons (downloaded online)
 - **M4A1 carbine** (`ol_m4a1`), **pump shotgun** (`ol_shotgun`), **PM 9mm pistol** (`ol_makarov`) and **AK-47** (`ol_ak47`, bundled but not equippable yet). Source: the *Free CC0 Guns & Explosives Pack* by **3DModelsCC0 (nisu)**, https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack. Also on OpenGameArt (https://opengameart.org/content/m4a1-assault-rifle). Downloaded from the GLB mirror at https://github.com/BoQsc/cc0-guns-explosives-pack-glb (release 0). License: **CC0 1.0**. The models ship with PBR albedo, normal and metallic-roughness maps. Textures were downscaled to 1024 px JPEG for the web; the geometry is unchanged.
 - First-person arms, the look-down body and the seated BearCat teammates all use the rigged operator model (`agent_rig`, Quaternius Universal Animation Library, CC0), posed with inverse kinematics (IK) in code.
+
+- Tactical gloves / gauntlet cuffs (src/glove.js): procedural, made for VCAM, no third-party asset. Skinned to the Quaternius Universal Animation Library rig (CC0).
+- Pistol grip references: US Army FM 3-23.35 figures 2-1/2-2 (public domain), see notes/refs/SOURCES.md.

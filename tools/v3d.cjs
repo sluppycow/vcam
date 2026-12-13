@@ -1,0 +1,16 @@
+// v3d screenshots, HUD hidden. env MODE=rifle|pistol|shotgun
+module.exports = async ({ ev, wait, shot, p }) => {
+  const M = process.env.MODE || 'rifle'; const prim = M === 'shotgun' ? 'shotgun' : 'carbine';
+  await ev('localStorage.setItem("vcam.loadout", JSON.stringify({armor:"black",gloves:"black",helmet:"black",primary:"' + prim + '",side:"pistol"}))'); await p.reload(); await p.waitForFunction('window.VCAM && VCAM.ready', { timeout: 60000 });
+  await ev('VCAM.start(); VCAM.skipIntro && VCAM.skipIntro()'); await wait(2500);
+  const hide = 'VCAM.G.noHud=1; for (const id of ["hud","sub","subs","banner","dispatch","alert"]) { const e=document.getElementById(id); if (e) e.style.display="none"; } document.querySelectorAll(".sub,.subtitle,.banner,.alert,.toast,#mobile,.mob").forEach(e=>e.style.visibility="hidden");';
+  await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(1500);
+  if (M === 'pistol') { await ev('VCAM.press("w2")'); await wait(1500); await ev('VCAM.W.equipT=0'); }
+  await wait(1500); await ev(hide); await shot('hold');
+  const rl = async (k, n) => { await ev('if (VCAM.W.rl) { VCAM.W.rl.misses=0; VCAM.G.rlFreeze=' + k + '; VCAM.W.reloadT = 99; }'); await wait(1600); await ev(hide); await shot(n); };
+  if (process.env.HOLDONLY) return;
+  await ev('VCAM.W.state[VCAM.W.cur].ammo=' + (M === 'shotgun' ? 3 : 2) + '; VCAM.press("reload")'); await wait(900);
+  if (M === 'shotgun') { await rl(0.35, 'load'); await ev('VCAM.G.rlFreeze=null'); return; }
+  await rl(0.12, 'magout'); await rl(0.3, 'fresh'); await rl(0.6, 'insert'); await rl(0.85, 'rack');
+  await ev('VCAM.G.rlFreeze=null; if (VCAM.W.rl) VCAM.W.reloadT = 0.01'); await wait(2500); await ev('VCAM.W.equipT=0;' + hide); await wait(1200); await shot('hold2');
+};
