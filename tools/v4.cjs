@@ -7,7 +7,7 @@ module.exports = async ({ ev, wait, shot, p }) => {
   await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(1500);
   if (M === 'pistol') { await ev('VCAM.press("w2")'); await wait(1500); await ev('VCAM.W.equipT=0'); }
   await wait(1500); await ev(hide); await shot('hold'); console.log('WRIST hold', await ev('JSON.stringify(VCAM.W.arms.wrist)'), 'SIGHT', await ev('(()=>{const n=VCAM.W.sightNDC(); return n? n.x.toFixed(3)+","+n.y.toFixed(3):"-"})()'));
-  if (M === 'pistol') { await ev('VCAM.G.vmDebug={p:[-0.5,-0.07,-0.55],t:[0.01,-0.1,-0.58]}'); await wait(800); await shot('side'); await ev('VCAM.G.vmDebug={p:[0.5,-0.07,-0.55],t:[0.01,-0.1,-0.58]}'); await wait(600); await shot('side2'); await ev('VCAM.G.vmDebug=null'); await wait(500); }
+  if (M === 'pistol') { await ev('window.__vf=VCAM.W.def.vmFov; VCAM.W.def.vmFov=1.25; VCAM.G.vmDebug={p:[-0.55,-0.02,-0.05],t:[0.03,-0.16,-0.25]}'); await wait(900); await shot('side'); await ev('VCAM.G.vmDebug={p:[0.55,-0.02,-0.05],t:[0.03,-0.16,-0.25]}'); await wait(700); await shot('side2'); await ev('VCAM.G.vmDebug={p:[0.0,0.25,-0.1],t:[0.03,-0.16,-0.3]}'); await wait(700); await shot('top'); await ev('VCAM.G.vmDebug=null; VCAM.W.def.vmFov=window.__vf'); await wait(500); }
   const rl = async (k, n) => { await ev('if (VCAM.W.rl) { VCAM.W.rl.misses=0; VCAM.G.rlFreeze=' + k + '; VCAM.W.reloadT = 99; }'); await wait(1600); await ev(hide); await shot(n); console.log('WRIST', n, await ev('JSON.stringify(VCAM.W.arms.wrist)')); };
   if (process.env.HOLDONLY) return;
   await ev('VCAM.W.state[VCAM.W.cur].ammo=' + (M === 'shotgun' ? 3 : 2) + '; VCAM.press("reload")'); await wait(900);

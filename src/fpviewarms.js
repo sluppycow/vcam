@@ -39,9 +39,9 @@ export class FPViewArms {
     measureHand(B, 'L'); measureHand(B, 'R'); this.E = {}; o.traverse((x) => { const nm = x.name.replace(/\./g, ''); if (nm === 'forearmR_end') this.E.R = x; if (nm === 'forearmL_end') this.E.L = x; });
     this.chain = ['clavicleL', 'clavicleR', 'deltoidL', 'deltoidR', 'upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'].map((x) => B[x]).filter(Boolean);
   }
-  solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain);
+  solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain); { const sh = this.shoulderIn || 0; if (sh) { const vs = this.o.parent; for (const s of ['R', 'L']) { const ua = B['upper_arm' + s]; if (!ua) continue; ua.updateMatrixWorld(true); const pw = ua.getWorldPosition(new THREE.Vector3()); const lc = vs.worldToLocal(pw.clone()); lc.x -= Math.sign(lc.x) * sh; const nw = vs.localToWorld(lc); ua.position.add(ua.parent.worldToLocal(nw).sub(ua.parent.worldToLocal(pw.clone()))); ua.updateMatrixWorld(true); } } }
     const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const W = (v) => v.clone().applyQuaternion(gq).normalize(); const WP = (o) => o.getWorldPosition(new THREE.Vector3());
-    const LF = THREE.MathUtils.degToRad(65), LD = THREE.MathUtils.degToRad(30); this.wrist = this.wrist || {};
+    const LF = THREE.MathUtils.degToRad(65), LD = THREE.MathUtils.degToRad(this.LDdeg || 30); this.wrist = this.wrist || {};
     // wrist angles measured on the real bones: forearm line vs hand line (wrist -> middle knuckle), split into flexion/extension and radial/ulnar deviation
     const angs = (fd, hd, nW) => { const rad = new THREE.Vector3().crossVectors(nW, hd).normalize(); return { flex: Math.atan2(fd.dot(nW), fd.dot(hd)), dev: Math.atan2(fd.dot(rad), fd.dot(hd)) }; };
     const over = (a) => Math.hypot(a.flex / LF, a.dev / LD); // >1 = past the human limit (+-65deg flex/ext, +-30deg deviation)
