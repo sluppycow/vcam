@@ -34,3 +34,8 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 - Footsteps: `steps_concrete` Fission9 (#521590), `fd_stepgravel1–4` PotatokingXII (#352870), `stomp` bolkmar (#529245) — CC0.
 - Ambience: `buzz` Rvgerxini (#474312), `fs_pipe` tomwilkinson (#807910), `rumble` Sadiquecat (#737428), `radio_end` ReadeOnly (#47646) — CC0. `mc_static`, `mc_squelch`: “Radio static during a thunderstorm” by Couch-scratching-cats (Wikimedia Commons) — CC0.
 - Cooler/compressor hum, highway ambience and the room reverb are synthesized with Web Audio. Spoken lines (dispatch, yells, suspect lines) use the device's built-in speech voice, with subtitles.
+
+
+## v3 weapons (downloaded online)
+- **M4A1 carbine** (`ol_m4a1`), **pump shotgun** (`ol_shotgun`), **PM 9mm pistol** (`ol_makarov`) and **AK-47** (`ol_ak47`, bundled but not equippable yet). Source: the *Free CC0 Guns & Explosives Pack* by **3DModelsCC0 (nisu)**, https://3dmodelscc0.itch.io/free-cc0-guns-explosives-pack. Also on OpenGameArt (https://opengameart.org/content/m4a1-assault-rifle). Downloaded from the GLB mirror at https://github.com/BoQsc/cc0-guns-explosives-pack-glb (release 0). License: **CC0 1.0**. The models ship with PBR albedo, normal and metallic-roughness maps. Textures were downscaled to 1024 px JPEG for the web; the geometry is unchanged.
+- First-person arms, the look-down body and the seated BearCat teammates all use the rigged operator model (`agent_rig`, Quaternius Universal Animation Library, CC0), posed with inverse kinematics (IK) in code.

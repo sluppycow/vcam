@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, A, raycastSolids, emit } from './state.js';
 import { AU } from './audio.js';
-import { buildHand } from './hands.js';
+import { FPArms } from './fparms.js';
 // ---------- particles / impacts ----------
 const spr = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
 const holeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.25, 'rgba(10,8,6,0.95)'); gr.addColorStop(0.5, 'rgba(40,35,30,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
@@ -22,12 +22,12 @@ function ejectShell(pos, vel, shotgun) { if (!shellGeo) { shellGeo = new THREE.C
 function updShells(dt) { for (const s of shells) { if (s.life <= 0) continue; s.life -= dt; if (s.bounced > 2) continue; s.v.y -= 9.8 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.w.x * dt; s.m.rotation.z += s.w.z * dt; if (s.m.position.y < 0.01) { s.m.position.y = 0.01; s.v.y = -s.v.y * 0.35; s.v.x *= 0.5; s.v.z *= 0.5; s.w.multiplyScalar(0.5); s.bounced++; if (s.bounced === 1) AU.play('fs_brass' + (1 + (Math.random() * 3 | 0)), { pos: s.m.position.toArray(), vol: 0.35, verb: 0.05, muffle: false }); if (s.bounced > 2) s.m.rotation.set(Math.PI / 2, s.m.rotation.y, 0); } } }
 // ---------- weapon definitions ----------
 export const WEAPONS = {
-  carbine: { name: '5.56 TACTICAL CARBINE', slot: 'primary', model: 'ar_carbine_base', mag: 30, rpm: 720, auto: true, dmg: 48, spread: 0.006, recoil: 0.018, snd: ['ffsl_ar1', 'ffsl_ar2', 'ffsl_ar3'], reload: 2.4, len: 0.84, hip: [0.16, -0.17, -0.38], ads: [0, -0.112, -0.26], rot: [0, -Math.PI / 2, 0], scale: 1 },
-  shotgun: { name: '12GA TACTICAL SHOTGUN', slot: 'primary', model: 'mc_shotgun', mag: 7, rpm: 75, auto: false, dmg: 22, pellets: 8, spread: 0.045, recoil: 0.05, snd: ['ffsl_ar1'], sndRate: 0.62, reload: 3.0, hip: [0.16, -0.17, -0.34], ads: [0, -0.098, -0.22], rot: [0, Math.PI, 0], scale: 1, shotgun: true },
-  pistol: { name: '9MM TACTICAL PISTOL', slot: 'side', model: 'mc_pistol', light: true, mag: 17, rpm: 400, auto: false, dmg: 34, spread: 0.009, recoil: 0.03, snd: ['mc_pistol01', 'mc_pistol02', 'mc_pistol03'], reload: 1.7, hip: [0.15, -0.16, -0.36], ads: [0, -0.087, -0.27], rot: [0, Math.PI, 0], scale: 1 },
-  service: { name: 'STEEL SERVICE PISTOL', slot: 'side', model: 'service_pistol', mag: 8, rpm: 300, auto: false, dmg: 42, spread: 0.008, recoil: 0.04, snd: ['ffsl_bersa1', 'ffsl_bersa2'], sndRate: 0.85, reload: 1.9, hip: [0.15, -0.16, -0.36], ads: [0, -0.072, -0.27], rot: [0, Math.PI / 2, 0], scale: 1 },
+  carbine: { name: 'M4A1 CARBINE 5.56', slot: 'primary', model: 'ol_m4a1', mag: 30, rpm: 750, auto: true, dmg: 48, spread: 0.006, recoil: 0.018, snd: ['ffsl_ar1', 'ffsl_ar2', 'ffsl_ar3'], reload: 2.4, hip: [0.1, -0.145, -0.31], rot: [0, 0, 0], rig: { grip: [0, -0.075, 0.075], sup: [0, -0.035, -0.13], sight: [0, 0.0735, 0.07], rack: [0, 0.042, 0.03], magBottom: [0, -0.17, -0.06], adsD: 0.27 } },
+  shotgun: { name: '12GA PUMP SHOTGUN', slot: 'primary', model: 'ol_shotgun', mag: 7, rpm: 75, auto: false, dmg: 22, pellets: 8, spread: 0.045, recoil: 0.05, snd: ['ffsl_ar1'], sndRate: 0.62, reload: 3.0, hip: [0.1, -0.15, -0.3], rot: [0, 0, 0], shotgun: true, rig: { grip: [0, -0.085, 0.45], sup: [0, -0.045, -0.06], sight: [0, 0.056, 0.3], load: [0, -0.07, 0.27], pump: 'Fore_Stock', adsD: 0.28 } },
+  pistol: { name: '9MM PM SIDEARM', slot: 'side', model: 'ol_makarov', mag: 8, rpm: 400, auto: false, dmg: 34, spread: 0.009, recoil: 0.03, snd: ['mc_pistol01', 'mc_pistol02', 'mc_pistol03'], reload: 1.7, hip: [0.085, -0.125, -0.4], rot: [0, 0, 0], rig: { grip: [0.004, -0.032, 0.085], sup: [-0.026, -0.044, 0.09], sight: [0.004, 0.0625, 0.11], rack: [0.004, 0.045, 0.06], magBottom: [0.005, -0.066, 0.1], adsD: 0.32 } },
+  service: { name: 'STEEL SERVICE PISTOL', slot: 'side', model: 'service_pistol', mag: 8, rpm: 300, auto: false, dmg: 42, spread: 0.008, recoil: 0.04, snd: ['ffsl_bersa1', 'ffsl_bersa2'], sndRate: 0.85, reload: 1.9, hip: [0.11, -0.16, -0.34], rot: [0, Math.PI / 2, 0] },
 };
-export const GLOVES = { black: 0x141516, coyote: 0x8a7254, ranger: 0x4a5236, grey: 0x6a6e70 };
+export const GLOVES = { black: 0x232427, coyote: 0x8a7254, ranger: 0x4a5236, grey: 0x6a6e70 };
 export const ARMOR = { black: 0x17181a, ranger: 0x434b32, coyote: 0x84704f, grey: 0x5e6264, navy: 0x1c2638 };
 const vis = (o) => { let v = true; let p = o; while (p) { if (p.visible === false) v = false; p = p.parent; } return v; };
 function visBox(root) { const b = new THREE.Box3(); root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh && vis(o)) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } }); return b; }
@@ -44,27 +44,26 @@ export class Arsenal {
     const gm = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.75, envMapIntensity: 0.7 });
     for (const k of this.list) { const d = WEAPONS[k]; this.state[k] = { ammo: d.mag, reserve: d.mag * 4 };
       const gr = new THREE.Group(); const src = A.models[d.model]; const c = src ? src.scene.clone(true) : new THREE.Group(); gr.add(c);
-      c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 0.6; if (d.model === 'ar_carbine_base') o.material = new THREE.MeshStandardMaterial({ color: /mag/.test(o.name) ? 0x262624 : /lower/.test(o.name) ? 0x1a1b1c : 0x202123, roughness: 0.5, metalness: 0.6, envMapIntensity: 0.6 }); } });
-      c.rotation.set(...d.rot); const bb = visBox(gr); const len = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y; const U = gr.userData; U.bb = bb; U.c = c;
-      let mg = null; c.traverse((o) => { if (!mg && /^magazine$|pistol_magazine|magazine_loaded$/.test(o.name)) mg = o; });
-      if (mg) { mg.userData.rest = mg.position.clone(); U.mag = mg; const mb = visBox(mg); gr.worldToLocal(mb.min); gr.worldToLocal(mb.max); U.magBottom = new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.012, (mb.min.z + mb.max.z) / 2); }
-      // weapon-specific rigging: grip, support grip, sight, rails, light
-      if (d.slot === 'side') { U.grip = new THREE.Vector3(0, bb.min.y + h * 0.34, bb.max.z - 0.03); U.gripRot = new THREE.Euler(-0.3, 0, 0); U.sup = U.grip.clone().add(new THREE.Vector3(-0.006, -0.012, -0.006)); U.supRot = new THREE.Euler(-0.3, 0.0, 0); U.supR = 0.045; U.sight = new THREE.Vector3(0, bb.max.y + 0.002, bb.max.z - 0.012); U.rack = new THREE.Vector3(0, bb.max.y - 0.01, bb.max.z - 0.03); U.adsD = 0.30;
-        if (d.light && A.models.mc_light) { const L = A.models.mc_light.scene.clone(true); L.position.set(0, bb.min.y + h * 0.62, bb.min.z + 0.07); L.rotation.y = Math.PI; gr.add(L); } }
-      else if (d.shotgun) { U.grip = new THREE.Vector3(0, bb.min.y + h * 0.3, bb.min.z + len * 0.80); U.gripRot = new THREE.Euler(-0.55, 0, 0); U.sup = new THREE.Vector3(0, bb.min.y + h * 0.55, bb.min.z + len * 0.33); U.supRot = new THREE.Euler(Math.PI / 2, 0, -1.1); U.supR = 0.03; U.sight = new THREE.Vector3(0, bb.max.y + 0.004, bb.min.z + len * 0.6); U.rack = U.sup.clone(); U.load = new THREE.Vector3(0, bb.min.y + h * 0.35, bb.min.z + len * 0.6); U.adsD = 0.30;
-        c.traverse((o) => { if (/pump_forend/.test(o.name)) { U.pump = o; o.userData.rest = o.position.clone(); } }); }
-      else { U.grip = new THREE.Vector3(0, bb.min.y + h * 0.28, bb.min.z + len * 0.6); U.gripRot = new THREE.Euler(-0.38, 0, 0); U.sup = new THREE.Vector3(0, bb.min.y + h * 0.56, bb.min.z + len * 0.25); U.supRot = new THREE.Euler(Math.PI / 2, 0, -1.1); U.supR = 0.03;
-        const topY = bb.min.y + h * 0.80; const r1 = rail(0.2, gm); r1.position.set(0, topY, bb.min.z + len * 0.5); gr.add(r1); const rd = redDot(gm); rd.position.set(0, topY + 0.008, bb.min.z + len * 0.52); gr.add(rd);
-        U.sight = new THREE.Vector3(0, topY + 0.008 + rd.userData.sightY, bb.min.z + len * 0.52); U.rack = new THREE.Vector3(0.0, topY, bb.min.z + len * 0.72); U.adsD = 0.32;
-        if (A.models.mc_light) { const L = A.models.mc_light.scene.clone(true); L.position.set(0.026, bb.min.y + h * 0.6, bb.min.z + len * 0.14); L.rotation.y = Math.PI; L.rotation.z = Math.PI / 2; gr.add(L); }
-        const port = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.012, 0.045), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 })); port.position.set(0.017, bb.min.y + h * 0.66, bb.min.z + len * 0.56); gr.add(port); }
-      // shift so the grip sits at the group origin (hip/ADS offsets are relative to the hand)
-      // gloved hands
-      const rh = buildHand(1, gc, sc, {}); rh.position.copy(U.grip); rh.rotation.copy(U.gripRot); gr.add(rh);
-      const lh = buildHand(-1, gc, sc, { watch: true, grip: U.supR }); lh.position.copy(U.sup); lh.rotation.copy(U.supRot); gr.add(lh); U.rh = rh; U.lh = lh; U.lhRest = { p: U.sup.clone(), r: U.supRot.clone() };
-      U.hip = new THREE.Vector3(...d.hip).sub(new THREE.Vector3(0, U.grip.y, U.grip.z)).add(new THREE.Vector3(0.01, d.slot === 'side' ? -0.01 : -0.035, d.slot === 'side' ? 0 : -0.05)); U.ads = new THREE.Vector3(-U.sight.x, -U.sight.y, -U.adsD - U.sight.z);
-      if (d.shotgun) { const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.065, 10), new THREE.MeshStandardMaterial({ color: 0x9a1a14, roughness: 0.5 })); sh.rotation.x = Math.PI / 2; sh.visible = false; lh.add(sh); sh.position.set(0, 0.0, -0.03); U.shell = sh; }
+      c.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMapIntensity = 0.55; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } });
+      c.rotation.set(...(d.rot || [0, 0, 0])); const bb = visBox(gr); const len = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y; const U = gr.userData; U.bb = bb; U.c = c; const V = (a) => new THREE.Vector3(...a);
+      let mg = null; c.traverse((o) => { if (!mg && /^magazine$|pistol_magazine|magazine_loaded$/i.test(o.name)) mg = o; }); if (mg) { mg.userData.rest = mg.position.clone(); U.mag = mg; }
+      const R = d.rig;
+      if (R) { U.grip = V(R.grip); U.sup = V(R.sup); U.sight = V(R.sight); U.rack = V(R.rack || R.sup); U.adsD = R.adsD; if (R.magBottom) U.magBottom = V(R.magBottom); if (R.load) U.load = V(R.load); if (R.pump) c.traverse((o) => { if (o.name === R.pump) { U.pump = o; o.userData.rest = o.position.clone(); } }); }
+      else { U.grip = new THREE.Vector3(0, bb.min.y + h * 0.34, bb.max.z - 0.03); U.sup = U.grip.clone().add(new THREE.Vector3(-0.03, -0.012, 0.004)); U.sight = new THREE.Vector3(0, bb.max.y + 0.002, bb.max.z - 0.012); U.rack = new THREE.Vector3(0, bb.max.y - 0.01, bb.max.z - 0.03); U.adsD = 0.30;
+        if (mg) { const mb = visBox(mg); gr.worldToLocal(mb.min); gr.worldToLocal(mb.max); U.magBottom = new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.012, (mb.min.z + mb.max.z) / 2); } }
+      if (!U.magBottom) U.magBottom = U.grip.clone().add(new THREE.Vector3(0, -0.06, 0));
+      if (d.light && A.models.mc_light) { const L = A.models.mc_light.scene.clone(true); L.position.set(0, bb.min.y + h * 0.62, bb.min.z + 0.07); L.rotation.y = Math.PI; gr.add(L); }
+      // IK targets for the real rigged operator's hands (FPArms solves the arms to these every frame)
+      const side = d.slot === 'side'; const rh = new THREE.Object3D(); rh.position.copy(U.grip); gr.add(rh);
+      rh.userData = side ? { f: V([-0.55, -0.15, -0.8]), t: V([0, 0.9, 0.4]), curl: { index: 0.3, middle: 1.35, ring: 1.4, pinky: 1.4, thumb: 0.7 }, reach: 0.07, palm: 0.022 } : { f: V([-0.5, -0.3, -0.8]), t: V([0, 0.95, 0.3]), curl: { index: 0.35, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 }, reach: 0.075, palm: 0.025 };
+      const lh = new THREE.Object3D(); lh.position.copy(U.sup); gr.add(lh);
+      lh.userData = side ? { f: V([0.55, -0.35, -0.75]), t: V([0, 0.85, 0.5]), curl: { index: 1.1, middle: 1.15, ring: 1.15, pinky: 1.15, thumb: 0.5 }, reach: 0.07, palm: 0.03 } : { f: V([0.85, 0.4, -0.15]), t: V([0, 0.1, -1]), curl: { index: 1.0, middle: 1.05, ring: 1.05, pinky: 1.05, thumb: 0.45 }, reach: 0.07, palm: 0.035 };
+      lh.userData.rest = { f: lh.userData.f.clone(), t: lh.userData.t.clone(), curl: lh.userData.curl };
+      U.rh = rh; U.lh = lh; U.lhRest = { p: U.sup.clone(), r: new THREE.Euler() };
+      U.hip = new THREE.Vector3(...d.hip).sub(U.grip); U.ads = new THREE.Vector3(-U.sight.x, -U.sight.y, -U.adsD - U.sight.z);
+      if (d.shotgun) { const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.065, 12), new THREE.MeshStandardMaterial({ color: 0x9a1a14, roughness: 0.5 })); sh.rotation.x = Math.PI / 2; sh.visible = false; gr.add(sh); U.shell = sh; }
       gr.visible = false; this.root.add(gr); this.models[k] = gr; }
+    this.arms = new FPArms(this.vs, gc, sc);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: spr, color: 0xffc070, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.scale.setScalar(0.25); this.flash.visible = false; this.root.add(this.flash);
     this.mlight = new THREE.PointLight(0xffb060, 0, 14, 1.4); G.scene.add(this.mlight);
     this.vmLight = new THREE.PointLight(0xffb060, 0, 3, 1.5); this.vs.add(this.vmLight);
@@ -147,10 +146,11 @@ export class Arsenal {
     const gr = this.models[this.cur]; const UU = gr.userData; const hp = UU.hip.toArray(), ap = UU.ads.toArray(); const a = this.ads; this.lag.x = Math.max(-0.025, Math.min(0.025, this.lag.x)); this.lag.y = Math.max(-0.025, Math.min(0.025, this.lag.y));
     const bob = sway ? P.bob : 0; const br = sway ? Math.sin(G.time * 1.4) * 0.002 : 0;
     const R = this.animReload(dt, gr); const rl = R.rot * R.tilt * 1.6; const tr = R.trem; const tx = tr ? (Math.sin(G.time * 37) + Math.sin(G.time * 23.7)) * 0.006 * tr : 0, ty = tr ? (Math.sin(G.time * 31.3) + Math.cos(G.time * 19.1)) * 0.006 * tr : 0; const eq = this.equipT / 0.45;
-    gr.position.set(hp[0] + (ap[0] - hp[0]) * a + this.lag.x * (1 - a * 0.7) + Math.cos(P.bobPhase) * bob * 0.6 * (1 - a), hp[1] + (ap[1] - hp[1]) * a + this.lag.y * (1 - a * 0.7) - Math.abs(Math.sin(P.bobPhase)) * bob * (1 - a * 0.8) + br - rl * 0.12 - eq * 0.2 + (P.sprinting ? -0.04 : 0) - Math.max(0, -P.pitch - 0.8) * 0.22 * (1 - a), hp[2] + (ap[2] - hp[2]) * a + this.kick * (d.shotgun ? 0.07 : 0.04)); gr.position.x += tx; gr.position.y += ty;
-    gr.rotation.set(this.kick * (d.shotgun ? 0.14 : 0.08) + rl * 0.22 + this.lag.y * 2 + (P.sprinting ? -0.5 : 0) + eq * 0.6, this.lag.x * 2 + (P.sprinting ? 0.6 : 0) - rl * 0.3, -P.leanRoll * 0.4 + rl * 0.55 + tx * 4);
+    gr.position.set(hp[0] + (ap[0] - hp[0]) * a + this.lag.x * (1 - a * 0.7) + Math.cos(P.bobPhase) * bob * 0.6 * (1 - a), hp[1] + (ap[1] - hp[1]) * a + this.lag.y * (1 - a * 0.7) - Math.abs(Math.sin(P.bobPhase)) * bob * (1 - a * 0.8) + br + rl * 0.05 + (this.rl ? 0.05 : 0) - eq * 0.2 + (P.sprinting ? -0.04 : 0) - Math.max(0, -P.pitch - 0.8) * 0.22 * (1 - a), hp[2] + (ap[2] - hp[2]) * a + this.kick * (d.shotgun ? 0.07 : 0.04) + (this.rl ? -0.03 : 0)); gr.position.x += tx; gr.position.y += ty;
+    gr.rotation.set(this.kick * (d.shotgun ? 0.14 : 0.08) + rl * 0.12 + this.lag.y * 2 + (P.sprinting ? -0.5 : 0) + eq * 0.6, this.lag.x * 2 + (P.sprinting ? 0.6 : 0) - rl * 0.3, -P.leanRoll * 0.4 + rl * 0.55 + tx * 4);
     if (G.cqcAnim) { G.cqcAnim.t += dt; const t = G.cqcAnim.t; const k = Math.sin(Math.min(1, t / 0.6) * Math.PI); gr.position.y -= 0.35 * k; gr.rotation.z += 1.2 * k * (t < 0.3 ? t / 0.3 : 1); if (t > 0.6) G.cqcAnim = null; }
-    this.animHand(gr, dt);
+    this.animHand(gr, dt); { const U2 = gr.userData, L = U2.lh, r2 = this.rl; const k2 = r2 ? r2.t / r2.dur : 0; const R0 = L.userData.rest; if (r2 && k2 > 0.06 && k2 < 0.8 && !d.shotgun) { L.userData.f = new THREE.Vector3(0.7, -0.45, -0.55); L.userData.t = new THREE.Vector3(0, 0.25, -1); L.userData.curl = { index: 1.2, middle: 1.25, ring: 1.25, pinky: 1.25, thumb: 0.8 }; } else { L.userData.f = R0.f; L.userData.t = R0.t; L.userData.curl = R0.curl; } if (U2.shell) U2.shell.position.copy(L.position); }
+    this.arms.o.visible = this.root.visible; this.arms.solve(gr);
     // muzzle flash
     this.flashT -= dt; const on = this.flashT > 0; this.flash.visible = on;
     if (on) { const m = gr.position.clone().add(new THREE.Vector3(0, UU.sight.y - 0.025, UU.bb.min.z - 0.03)); this.flash.position.copy(m); this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar(0.18 + Math.random() * 0.12); }

@@ -1,0 +1,4 @@
+module.exports = async ({ ev, wait }) => {
+  await ev('VCAM.start()'); await wait(4000);
+  console.log(await ev('(()=>{const T=VCAM.THREE; const a=VCAM.W.arms; const B=a.B; const f=v=>v.toArray().map(x=>x.toFixed(3)).join(","); const gr=VCAM.W.models[VCAM.W.cur]; const out=["vis "+a.o.visible+" parent "+(a.o.parent&&a.o.parent.type)+" root.vis "+VCAM.W.root.visible]; for (const n of ["upper_armR","forearmR","handR","upper_armL","handL","head"]) out.push(n+" "+f(B[n].getWorldPosition(new T.Vector3()))); out.push("rh "+f(gr.userData.rh.getWorldPosition(new T.Vector3()))+" lh "+f(gr.userData.lh.getWorldPosition(new T.Vector3()))); let mc=0; a.o.traverse(m=>{if(m.isMesh){mc++; out.push("mesh "+m.name+" vis "+m.visible+" layers "+m.layers.mask+" mat "+m.material.type)}}); return out.join(" | ")})()'));
+};

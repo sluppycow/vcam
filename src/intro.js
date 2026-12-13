@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, pbr, addBox } from './state.js';
 import { AU } from './audio.js';
+import { cloneRig, tintRig, twoBoneIK, aimBoneTo, measureHand, orientHand, curl } from './fparms.js';
 const END_X = -3, Z = 22.5, START_X = 30, DRIVE = 6.2, T_END = 9.6;
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 export class Intro {
@@ -19,10 +20,10 @@ export class Intro {
     // interior (inward faces): floor, ceiling, walls with narrow slit windows, front bulkhead
     const I = new THREE.Group(); g.add(I);
     add(new THREE.BoxGeometry(4.8, 0.04, 2.1), floorM, 0, 0.5, 0, I); add(new THREE.BoxGeometry(4.8, 0.04, 2.1), inner, 0, 2.38, 0, I);
-    for (const s of [-1, 1]) { const z = s * 1.06; add(new THREE.BoxGeometry(4.8, 1.18, 0.04), inner, 0, 1.09, z, I); add(new THREE.BoxGeometry(4.8, 0.48, 0.04), inner, 0, 2.14, z, I);
-      for (const [x0, x1] of [[-2.4, -1.5], [-0.85, -0.35], [0.35, 0.85], [1.5, 2.4]]) add(new THREE.BoxGeometry(x1 - x0, 0.22, 0.04), inner, (x0 + x1) / 2, 1.79, z, I);
+    for (const s of [-1, 1]) { const z = s * 1.06; add(new THREE.BoxGeometry(4.8, 1.0, 0.04), inner, 0, 1.0, z, I); add(new THREE.BoxGeometry(4.8, 0.36, 0.04), inner, 0, 2.2, z, I);
+      for (const [x0, x1] of [[-2.4, -1.6], [-0.75, -0.35], [0.35, 0.75], [1.6, 2.4]]) add(new THREE.BoxGeometry(x1 - x0, 0.52, 0.04), inner, (x0 + x1) / 2, 1.76, z, I);
       add(new THREE.BoxGeometry(4.4, 0.08, 0.5), inner, 0, 0.95, s * 0.78, I); add(new THREE.BoxGeometry(4.4, 0.42, 0.05), inner, 0, 0.72, s * 0.55, I);
-      for (let x = -2; x <= 2; x += 0.5) add(new THREE.BoxGeometry(0.04, 1.85, 0.04), inner, x, 1.45, s * 1.03, I); }
+      for (const x of [-2, -1.6, -0.75, -0.35, 0.35, 0.75, 1.6, 2]) add(new THREE.BoxGeometry(0.04, 1.85, 0.04), inner, x, 1.45, s * 1.03, I); }
     add(new THREE.BoxGeometry(0.04, 1.9, 2.1), inner, -2.4, 1.45, 0, I);
     const grab = new THREE.MeshStandardMaterial({ color: 0x8a8c8e, metalness: 1, roughness: 0.3 }); for (const s of [-1, 1]) { const rr = add(new THREE.CylinderGeometry(0.015, 0.015, 4.2), grab, 0, 2.25, s * 0.6, I); rr.rotation.z = Math.PI / 2; }
     // rear doors (hinged at the rear corners)
@@ -32,14 +33,22 @@ export class Intro {
     this.dome = new THREE.PointLight(0xff2a18, 3.2, 6, 1.6); this.dome.position.set(0.2, 2.2, 0); g.add(this.dome);
     this.strobe = new THREE.PointLight(0xff1020, 0, 7, 1.6); this.strobe.position.set(-1.4, 2.0, 0); g.add(this.strobe);
     // two matte-black SF teammates on the opposite bench
-    this.mates = []; const rig = A.models.agent_rig; if (rig) for (const x of [-1.2, 0.35]) { const m = SkeletonUtils.clone(rig.scene); m.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.85 }); o.frustumCulled = false; } }); m.position.set(x, 0.53, -0.62); g.add(m);
-      const mx = new THREE.AnimationMixer(m); const clip = rig.animations.find((c) => c.name === 'Sitting_Idle_Loop'); if (clip) { const a = mx.clipAction(clip); a.play(); mx.update(Math.random() * 2); }
-      const bones = {}; m.traverse((b) => { if (b.isBone) { if (/spine\.?003|spine_03/i.test(b.name)) bones.chest = b; if (/head$/i.test(b.name)) bones.head = b; if (/hand\.?_?R$|hand_r$/i.test(b.name)) bones.hr = b; } });
-      const fit = (name, w, col) => { const s = A.models[name]; if (!s) return null; const o = s.scene.clone(true); o.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(o); const sz = bb.getSize(new THREE.Vector3()); o.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(o); wr.scale.setScalar(w / sz.x); G.scene.add(wr); return wr; };
-      const gun = A.models.ar_carbine_base ? A.models.ar_carbine_base.scene.clone(true) : null; if (gun) { gun.traverse((q) => { if (q.isMesh) q.material = new THREE.MeshStandardMaterial({ color: 0x1c1d1e, roughness: 0.5, metalness: 0.6 }); }); G.scene.add(gun); }
-      this.mates.push({ m, mx, bones, carrier: fit('gear_carrier', 0.47, 0x17181a), helmet: fit('gear_helmet', 0.27, 0x141516), gun, ph: Math.random() * 6 }); }
+    this.mates = []; if (A.models.agent_rig) for (const [x, ph] of [[-1.05, 0], [0.55, 2]]) { const { o, B } = cloneRig(); tintRig(o, 0x141516, 0x18191b, { shadow: true }); g.add(o);
+      // seated on the north bench: pelvis on the bench top, thighs forward, knees ~90 deg, boots flat on the floor
+      const benchTop = 0.99, edgeZ = -0.53; o.position.set(x, 0, -0.84); o.updateMatrixWorld(true); const hip = B.hips.getWorldPosition(new THREE.Vector3()); g.worldToLocal(hip); o.position.y = benchTop + 0.09 - hip.y; o.updateMatrixWorld(true);
+      B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); B.head && B.head.rotateX(0.12 + ph * 0.02); o.updateMatrixWorld(true);
+      const L = (v) => g.localToWorld(new THREE.Vector3(...v));
+      for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1; const footT = L([x + sx * 0.15, 0.6, edgeZ + 0.16]); twoBoneIK(B['thigh' + s], B['shin' + s], B['foot' + s], footT, L([x + sx * 0.25, 1.4, edgeZ + 1.2])); const f = B['foot' + s]; aimBoneTo(f, B['toe' + s] || f.children[0] || f, L([x + sx * 0.17, 0.53, edgeZ + 0.45])); }
+      // rifle across the lap, muzzle down and to the side
+      const gun = A.models.ol_m4a1 ? A.models.ol_m4a1.scene.clone(true) : null; if (gun) { gun.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.5; } }); const dir = new THREE.Vector3(-0.55, -0.62, 0.56).normalize(); gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir); gun.rotateZ(Math.PI / 2 * 0.9); gun.position.set(x + 0.02, 1.27, edgeZ - 0.02); g.add(gun); gun.updateMatrixWorld(true);
+        measureHand(B, 'L'); measureHand(B, 'R'); const gq = gun.getWorldQuaternion(new THREE.Quaternion()); const W = (a) => new THREE.Vector3(...a).applyQuaternion(gq); const P = (a) => gun.localToWorld(new THREE.Vector3(...a));
+        const fr = W([-0.5, -0.3, -0.8]), tr = W([0, 0.95, 0.3]); const wr = P([0, -0.075, 0.075]).addScaledVector(fr, -0.075); twoBoneIK(B.upper_armR, B.forearmR, B.handR, wr, P([0.4, -0.5, 0.4])); orientHand(B.handR, fr, tr); curl(B, 'R', { index: 0.4, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 });
+        const fl = W([0.85, 0.4, -0.15]), tl = W([0, 0.1, -1]); const wl = P([0, -0.035, -0.16]).addScaledVector(fl, -0.07); twoBoneIK(B.upper_armL, B.forearmL, B.handL, wl, P([-0.5, -0.5, 0.2])); orientHand(B.handL, fl, tl); curl(B, 'L', { index: 1.0, middle: 1.05, ring: 1.05, pinky: 1.05, thumb: 0.45 }); }
+      o.updateMatrixWorld(true);
+      const fit = (name, w, col, bone, off) => { const s = A.models[name]; if (!s || !bone) return null; const c = s.scene.clone(true); c.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(c); wr.scale.setScalar(w / sz.x); const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); wr.position.copy(p).add(new THREE.Vector3(...off)); wr.rotation.x = -0.1; g.add(wr); return wr; };
+      this.mates.push({ m: o, B, carrier: fit('gear_carrier', 0.47, 0x17181a, B.spine003, [0, -0.1, 0.03]), helmet: fit('gear_helmet', 0.27, 0x141516, B.head, [0, 0.12, 0.01]), gun, ph: Math.random() * 6 }); }
     addBox(END_X - 4.0, Z - 1.2, END_X + 2.5, Z + 1.2, 2.4);
-    this.hide = [G.arsenal && G.arsenal.root, G.fpbody && G.fpbody.root, G.brim].filter(Boolean); for (const o of this.hide) o.visible = false;
+    this.hide = [G.arsenal && G.arsenal.root, G.fpbody, G.brim].filter(Boolean); for (const o of this.hide) o.visible = false;
     document.body.classList.add('intro');
     this.audio(); G.intro = this;
   }
@@ -56,18 +65,15 @@ export class Intro {
     const bump = moving ? (Math.sin(t * 11) * 0.012 + Math.sin(t * 4.3) * 0.02) * (0.4 + sp) : 0; g.position.y = bump * 0.5; g.rotation.z = moving ? Math.sin(t * 2.7) * 0.01 * sp : 0;
     if (t >= DRIVE && !this.braked) { this.braked = true; this.stopAudio(false); AU.play('stomp', { vol: 0.5, rate: 0.6 }); G.shake = 0.3; }
     const ph = Math.floor(t * 4) % 2; this.lb.r.color.setHex(ph ? 0xff2020 : 0x300000); this.lb.b.color.setHex(ph ? 0x000030 : 0x2040ff); this.strobe.color.setHex(ph ? 0xff1020 : 0x1840ff); this.strobe.intensity = 2.5;
-    for (const m of this.mates) { m.mx.update(dt); m.m.position.y = 0.53 + Math.sin(t * 9 + m.ph) * 0.006 * (moving ? 1 : 0); m.m.updateMatrixWorld(true); const v = new THREE.Vector3(), q = g.quaternion;
-      if (m.bones.chest && m.carrier) { m.bones.chest.getWorldPosition(v); m.carrier.position.copy(v).add(new THREE.Vector3(0, -0.1, 0.03)); m.carrier.rotation.y = 0; }
-      if (m.bones.head && m.helmet) { m.bones.head.getWorldPosition(v); m.helmet.position.copy(v).add(new THREE.Vector3(0, 0.13, 0)); }
-      if (m.gun && m.bones.hr) { m.bones.hr.getWorldPosition(v); m.gun.position.copy(v).add(new THREE.Vector3(0.05, 0.12, 0.12)); m.gun.rotation.set(0, 0, 1.15); } }
+    for (const m of this.mates) { const bb = moving ? Math.sin(t * 9 + m.ph) * 0.004 : 0; m.m.position.x += 0; m.m.rotation.z = bb; if (m.gun) m.gun.rotation.z += 0; }
     // doors
     if (t > DRIVE + 0.35 && !this.clank) { this.clank = true; AU.play('mc_magin1', { vol: 1, rate: 0.5 }); AU.play('fd_barge1', { vol: 0.6, rate: 0.6 }); }
     const dk = ease((t - DRIVE - 0.45) / 0.9); for (const d of this.doors) d.piv.rotation.y = d.s * dk * 1.9;
     // camera: seated (looking across at the team & slit windows) -> stand, turn to the rear, step out, face the store
-    const seat = new THREE.Vector3(0.6, 1.62, 0.72), stand = new THREE.Vector3(1.6, 1.98, 0.1), door = new THREE.Vector3(2.6, 1.98, 0), out = new THREE.Vector3(3.8, 1.62, -1.0);
+    const seat = new THREE.Vector3(-0.2, 1.84, 0.74), stand = new THREE.Vector3(1.6, 1.98, 0.1), door = new THREE.Vector3(2.6, 1.98, 0), out = new THREE.Vector3(3.8, 1.62, -1.0);
     const tl = (a, b, u) => a.clone().lerp(b, ease(u)); let lp, yaw, pitch = -0.04;
     const t0 = DRIVE + 0.6; const look = moving ? Math.sin(t * 0.5) * 0.25 + (t > 2.5 && t < 5 ? 0.15 : 0) : 0;
-    if (t < t0) { lp = seat; yaw = 0.1 + look; pitch = -0.02 + (t < 2 ? -0.08 : 0); }
+    if (t < t0) { lp = seat; yaw = 0.05 + look * 0.6; pitch = t < 2.6 ? -0.3 : -0.3 + Math.min(1, (t - 2.6) / 0.8) * 0.24; }
     else if (t < t0 + 1.0) { const u = (t - t0) / 1.0; lp = tl(seat, stand, u); yaw = 0.1 + (-Math.PI / 2 - 0.1) * ease(u); }
     else if (t < t0 + 1.7) { const u = (t - t0 - 1.0) / 0.7; lp = tl(stand, door, u); yaw = -Math.PI / 2; }
     else { const u = Math.min(1, (t - t0 - 1.7) / 1.1); lp = tl(door, out, u); yaw = -Math.PI / 2 + (Math.PI / 2) * ease(u); }

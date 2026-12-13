@@ -14,3 +14,10 @@ See CREDITS.md.
 - **Operator gear (default Matte Black):** look down to see your plate carrier with 3 mag pouches, radio, belt, pants, knee pads and boots. The helmet brim and NVG mount sit at the top edge of the view.
 - **Robbers:** dark balaclavas over the face and dark worn plate carriers over dark clothes. Hostages are still unmasked civilians.
 - All new v2 geometry (hands, rails, red dot, body gear, truck) is procedural three.js. The gear_helmet and gear_carrier models are the existing credited assets, reused.
+
+
+## v3: real hands, guns found online, a proper truck ride
+- **First-person arms:** the arms are the rigged operator model (the same one on the Customize screen). Its shoulders, upper arms, forearms, wrists and fingers are posed with 2-bone IK, so the hands hold the pistol grip and handguard. During reloads the left hand goes to the mag and back. Glove and sleeve colors follow Customize (tinted by skin weights), with a fabric micro-texture added in the shader.
+- **Guns from online (CC0):** an M4A1, a pump shotgun and a PM pistol from the 3DModelsCC0 Guns pack, all with full PBR maps. Their magazine, charging handle, slide and pump forend are separate parts.
+- **Look-down body:** the rigged operator with a fitted plate carrier. It switches between idle, walk and crouch animations.
+- **BearCat ride:** the teammates sit on the bench with their hips on top, knees bent and boots flat on the floor (IK legs), leaning back a little, rifles across their laps. The windows are bigger and the camera sits at seated eye height.
