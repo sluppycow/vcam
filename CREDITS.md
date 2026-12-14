@@ -51,3 +51,5 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 - ld6 uniform detail (cargo/shoulder pockets, seams, creases), hard-shell knee pads and the 64 px fabric texture (src/main.js uniformDetail, kneePads, fabTex): procedural, generated in code. No third-party asset.
 
 - ld7 stitched pocket textures, knee-pad polymer grain and the low-poly ears (src/main.js sewTex, pillow, kneePads, ears): procedural, generated in code. No third-party asset.
+
+- ld8 ear shells, pocket wrinkle/sag geometry and the knee-strap leg cross-section (src/main.js earGeo, pocketG, legSection): procedural, generated in code. No third-party asset.
