@@ -87,7 +87,9 @@ export class FPViewArms {
       let pos = gr.localToWorld(lp), quat = gq.clone().multiply(handQuatGun(G, s)); let fq = fingerPose(B, s, g.fing, s === 'R' ? G.trig : null, s === 'R' ? opt.trig || 0 : 0);
       if (s === 'L' && opt.supW != null && opt.supW < 0.999 && U.lh) { const T = U.lh, ud = T.userData; const W = (v) => v.clone().applyQuaternion(gq).normalize(); const f = W(ud.f), t = W(ud.t); const palm = T.getWorldPosition(new THREE.Vector3());
         const pq = handQuat(h, f, t); const pp = wristFor(h, palm, f, t); curl(B, s, ud.curl || {}); const w = 1 - opt.supW; pos.lerp(pp, w); quat.slerp(pq, w); for (const n in fq) { const b = B[n.replace(/\./g, '')]; if (b) fq[n].slerp(b.quaternion, w); } }
-      const hd = h.userData.f.clone().applyQuaternion(quat).normalize(); const nW = h.userData.palmar.clone().applyQuaternion(quat); nW.addScaledVector(hd, -nW.dot(hd)).normalize();
+      let hd = h.userData.f.clone().applyQuaternion(quat).normalize(); let nW = h.userData.palmar.clone().applyQuaternion(quat); nW.addScaledVector(hd, -nW.dot(hd)).normalize();
+      this.limFix = this.limFix || {}; this.limFix[s] = 0;
+      for (let it = 0; it < 3; it++) { resetBones([ua, fa]);
       ua.updateMatrixWorld(true); const S = WP(ua), a = S.distanceTo(WP(fa)), b = WP(fa).distanceTo(WP(end)); const dv = pos.clone().sub(S); const d = Math.min(Math.max(dv.length(), 1e-4), a + b - 1e-4); const u = dv.clone().normalize();
       const pref = new THREE.Vector3(...(g.pole || (s === 'R' ? [0.6, -0.8, 0.2] : [-0.3, -1, 0.1]))).applyQuaternion(gq).normalize();
       const x = (a * a - b * b + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, a * a - x * x)); const p1 = pref.clone().addScaledVector(u, -pref.dot(u)).normalize(), p2 = new THREE.Vector3().crossVectors(u, p1); let best = null;
@@ -97,6 +99,12 @@ export class FPViewArms {
       { const fd = pos.clone().sub(WP(fa)).normalize(); const rW = this.twRef[s].clone().applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion())); const r1 = rW.addScaledVector(fd, -rW.dot(fd)).normalize(), n1 = nW.clone().addScaledVector(fd, -nW.dot(fd)).normalize();
         const tw = Math.atan2(new THREE.Vector3().crossVectors(r1, n1).dot(fd), r1.dot(n1)); const qw = new THREE.Quaternion().setFromAxisAngle(fd, tw); const pq = fa.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); const wq = fa.getWorldQuaternion(new THREE.Quaternion()); fa.quaternion.copy(pq.multiply(qw.multiply(wq))); fa.updateMatrixWorld(true); this.twist = this.twist || {}; this.twist[s] = +THREE.MathUtils.radToDeg(tw).toFixed(0); }
       end.updateMatrixWorld(true); h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(WP(end))); const hp = h.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); h.quaternion.copy(hp.multiply(quat)); h.updateMatrixWorld(true);
+        // wrist-limit step: if the authored hand would bend the wrist past the human limit for this arm, turn the hand back toward the
+        // forearm line just enough to sit on the limit, pivoting about the palm centre so the palm stays on the gun, then re-solve the arm.
+        const fd2 = pos.clone().sub(WP(fa)).normalize(); const Ax = angs(fd2, hd, nW), ov = over(Ax); if (ov <= 1.0) break;
+        const ang = hd.angleTo(fd2), lim = ang / ov; const ax = new THREE.Vector3().crossVectors(hd, fd2).normalize(); const qc = new THREE.Quaternion().setFromAxisAngle(ax, (ang - lim) * 1.03);
+        const palmW = pos.clone().add(h.userData.palm.clone().applyQuaternion(quat)); quat = qc.multiply(quat); pos = palmW.sub(h.userData.palm.clone().applyQuaternion(quat)); this.limFix[s] = +(THREE.MathUtils.radToDeg(ang - lim)).toFixed(1);
+        hd = h.userData.f.clone().applyQuaternion(quat).normalize(); nW = h.userData.palmar.clone().applyQuaternion(quat); nW.addScaledVector(hd, -nW.dot(hd)).normalize(); }
       for (const n in fq) { const bb = B[n.replace(/\./g, '')]; if (bb) bb.quaternion.copy(fq[n]); } h.updateMatrixWorld(true);
       const A3 = angs(pos.clone().sub(WP(fa)).normalize(), hd, nW); const dg = (r) => +THREE.MathUtils.radToDeg(r).toFixed(1); this.wrist[s] = { flex: dg(A3.flex), dev: dg(A3.dev), over: +over(A3).toFixed(2), gap: +(WP(end).distanceTo(pos) * 1000).toFixed(1) }; }
   }
