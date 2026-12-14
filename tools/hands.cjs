@@ -7,7 +7,7 @@ module.exports = async ({ ev, wait, shot, p }) => {
   await ev('localStorage.setItem("vcam.loadout", JSON.stringify({armor:"black",gloves:"black",helmet:"black",primary:"' + prim + '",side:"' + side + '"}))'); await p.reload(); await p.waitForFunction('window.VCAM && VCAM.ready', { timeout: 60000 });
   await ev('VCAM.start(); VCAM.skipIntro && VCAM.skipIntro()'); await wait(2000);
   const hide = 'VCAM.G.noHud=1; for (const id of ["hud","sub","subs","banner","dispatch","alert"]) { const e=document.getElementById(id); if (e) e.style.display="none"; } document.querySelectorAll(".sub,.subtitle,.banner,.alert,.toast,#mobile,.mob").forEach(e=>e.style.visibility="hidden");';
-  await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(1000); if (M === 'pistol') { await ev('VCAM.press("w2")'); await wait(1200); } await ev('VCAM.W.equipT=0'); await wait(800);
+  await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(1000); if (M === 'pistol') { await ev('VCAM.press("w2")'); await p.waitForFunction('VCAM.W.def && VCAM.W.def.slot === "side"', { timeout: 30000 }); /* wait for the actual weapon switch */ await wait(1200); } await ev('VCAM.W.equipT=0'); await wait(800);
   if (process.env.EVAL) await ev('(()=>{const W=VCAM.W,U=W.models[W.cur].userData,T=VCAM.THREE; ' + process.env.EVAL + '})()');
   if (process.env.ADS) { await ev('VCAM.IN.ads=true'); await wait(2500); }
   await wait(1200);

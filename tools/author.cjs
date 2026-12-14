@@ -10,13 +10,13 @@ module.exports = async ({ ev, wait, shot, p }) => {
   await ev('localStorage.setItem("vcam.loadout", JSON.stringify({armor:"black",gloves:"black",helmet:"black",primary:"' + prim + '",side:"' + (S.side || 'pistol') + '"}))'); await p.reload(); await p.waitForFunction('window.VCAM && VCAM.ready', { timeout: 60000 });
   await ev('VCAM.start(); VCAM.skipIntro && VCAM.skipIntro()'); await wait(2000);
   const hide = 'VCAM.G.noHud=1; for (const id of ["hud","sub","subs","banner","dispatch","alert"]) { const e=document.getElementById(id); if (e) e.style.display="none"; } document.querySelectorAll(".sub,.subtitle,.banner,.alert,.toast,#mobile,.mob").forEach(e=>e.style.visibility="hidden");';
-  await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(800); if (M === 'pistol') { await ev('VCAM.press("w2")'); await wait(1200); } await ev('VCAM.W.equipT=0'); await wait(600);
+  await ev('VCAM.P.hp=999; VCAM.W.equipT=0; VCAM.tp(1.8, 6.5, 0.05, -0.05);' + hide); await wait(800); if (M === 'pistol') { await ev('VCAM.press("w2")'); await p.waitForFunction('VCAM.W.def && VCAM.W.def.slot === "side"', { timeout: 30000 }); /* wait for the actual weapon switch */ await wait(1200); } await ev('VCAM.W.equipT=0'); await wait(600);
   await ev('(async()=>{ const GM=await import("./src/grips.js"); const {handQuat}=await import("./src/fparms.js"); const W=VCAM.W,g=W.models[W.cur],T=VCAM.THREE,B=W.arms.B; g.updateMatrixWorld(true);' +
   'const tris=[]; g.traverse(o=>{ if(!o.isMesh||o.isSkinnedMesh||!o.visible) return; const ge=o.geometry, pa=ge.attributes.position, ix=ge.index; const n=ix?ix.count:pa.count; const mw=new T.Matrix4().copy(g.matrixWorld).invert().multiply(o.matrixWorld); const gv=i=>new T.Vector3().fromBufferAttribute(pa,ix?ix.getX(i):i).applyMatrix4(mw); for(let i=0;i<n;i+=3){ const t=new T.Triangle(gv(i),gv(i+1),gv(i+2)); const bs=new T.Sphere(); new T.Box3().setFromPoints([t.a,t.b,t.c]).getBoundingSphere(bs); tris.push({t,bs}); } });' +
   'const cp=new T.Vector3(); const dist=(q)=>{ let b=1e9; for(const e of tris){ if(e.bs.center.distanceTo(q)-e.bs.radius>b) continue; e.t.closestPointToPoint(q,cp); const d=cp.distanceTo(q); if(d<b)b=d; } return b; };' +
   'const inside=(q)=>{ const R=new T.Ray(q,new T.Vector3(0.3,0.9,0.31).normalize()); let c=0; const tv=new T.Vector3(); for(const e of tris){ if(R.intersectTriangle(e.t.a,e.t.b,e.t.c,false,tv)) c++; } return c%2===1; };' +
   'const L=(b)=>g.worldToLocal(b.getWorldPosition(new T.Vector3()));' +
-  'window.__auth=(S,off)=>{ const G5={}; GM.GRIPS[g.userData.key]=G5; const log=[];' +
+  'window.__auth=(S,off)=>{ if (W.models[W.cur]!==g || (S.key && W.cur!==S.key)) throw new Error("author: current gun is "+W.cur+", spec is for "+S.key); const G5={}; GM.GRIPS[g.userData.key]=G5; const log=[];' +
   ' for (const s of ["R","L"]) { const h=B["hand"+s]; const H=S[s]; const q=handQuat(h,new T.Vector3(...H.f).normalize(),new T.Vector3(...H.t).normalize()); h.updateMatrixWorld(true);' +
   '  const hw=h.getWorldPosition(new T.Vector3()); const hq=h.getWorldQuaternion(new T.Quaternion()).invert(); const of=B["f_middle01"+s].getWorldPosition(new T.Vector3()).sub(hw).applyQuaternion(hq);' +
   '  const wo=B["thumb02"+s].getWorldPosition(new T.Vector3()).add(B["f_index01"+s].getWorldPosition(new T.Vector3())).multiplyScalar(0.5).sub(hw).applyQuaternion(hq);' +
@@ -33,7 +33,7 @@ module.exports = async ({ ev, wait, shot, p }) => {
   const penSrc = htxt.slice(htxt.indexOf('const penFn = ') + 14, htxt.indexOf('const fitFn')).trim().replace(/;$/, ''); const penFn = eval(penSrc);
   const off = { R: [0, 0, 0], L: [0, 0, 0] }; const target = S.pen || 2.5; let R, pe;
   for (let it = 0; it < (S.iters || 6); it++) {
-    R = JSON.parse(await ev('window.__auth(' + JSON.stringify(S) + ',' + JSON.stringify(off) + ')')); await wait(300); pe = await ev(penFn);
+    R = JSON.parse(await ev('window.__auth(' + JSON.stringify(S) + ',' + JSON.stringify(off) + ')')); await wait(300); pe = await ev(penFn); const curK = await ev('VCAM.W.cur'); if (S.key && curK !== S.key) throw new Error('author: measured on ' + curK + ' not ' + S.key);
     console.log('ITER', it, 'off', JSON.stringify(off), 'PEN R', pe.R.worstMM, pe.R.inside, 'L', pe.L.worstMM, pe.L.inside);
     let moved = false; for (const s of ['R', 'L']) { if (pe[s].worstMM > target && pe[s].inside > 2) { const v = pe[s].push; const n = Math.hypot(...v) || 1; const st = Math.min(S.maxStep || 0.006, pe[s].worstMM / 1000 * 0.6 + 0.0008); for (let i = 0; i < 3; i++) off[s][i] = +(off[s][i] + v[i] / n * st).toFixed(4); moved = true; } } if (!moved) break; }
   console.log('FIT\n' + R.log.join('\n')); console.log('WRIST', JSON.stringify(R.wrist), 'TWIST', JSON.stringify(R.twist), 'LIMFIX', JSON.stringify(R.limFix)); fs.writeFileSync(process.env.OUT, JSON.stringify(R.pose));
