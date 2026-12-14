@@ -15,7 +15,8 @@ import { Arsenal, WEAPONS, GLOVES, fx } from './weapons.js';
 import { spawnPeople } from './suspects.js';
 import { AU } from './audio.js';
 import { IN, UI, initInput, pollKeys, lock, isTouch } from './ui.js';
-import { cloneRig, tintRig, measureHand, twoBoneIK, orientHand, curl, wristFor } from './fparms.js';
+import { cloneRig, tintRig, measureHand, twoBoneIK, bonesOf } from './fparms.js';
+import { GRIPS, prepFingers, fingerPose, handQuatGun } from './grips.js';
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
@@ -79,6 +80,31 @@ function buildCust() {
     + grp('PRIMARY', 'primary', [['carbine', '5.56 TACTICAL CARBINE'], ['shotgun', '12GA TACTICAL SHOTGUN']]) + grp('SIDEARM', 'side', [['pistol', '9MM TACTICAL PISTOL'], ['service', 'STEEL SERVICE PISTOL']]);
   o.querySelectorAll('.opt').forEach((b) => (b.onclick = () => { LO[b.dataset.k] = b.dataset.v; saveL(); buildCust(); paintPreview(); }));
 }
+// rear plate-carrier panel: SAPI-cut outline (chamfered top corners), fitted per vertex to the measured back (+gap) so it follows the shoulder blades and spine,
+// raised over the cummerbund at the bottom, soft rolled fabric edge, 1" drag handle at the top. ~200 tris.
+function rearPanel(rig, B, carrier) { const C = B.spine003; if (!C) return null; rig.updateMatrixWorld(true); const v = new THREE.Vector3(); const pts = [];
+  rig.traverse((m) => { if (!m.isSkinnedMesh) return; const bones = m.skeleton.bones, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight; for (let i = 0; i < si.count; i++) { let bi = 0, bw = 0; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } } if (/upper_arm|forearm|hand|f_|thumb|head/.test(bones[bi].name)) continue; m.getVertexPosition(i, v); m.localToWorld(v); C.worldToLocal(v); if (v.z < 0) pts.push(v.clone()); } });
+  if (carrier) { carrier.updateMatrixWorld(true); carrier.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); C.worldToLocal(v); if (v.z < -0.1 && v.y < 0.02 && Math.abs(v.x) < 0.16) { const c = v.clone(); c.cz = 1; pts.push(c); } } }); } // rear cummerbund: the panel goes over it
+  const GAP = 0.01, TH = 0.022, W = 0.13, Y0 = -0.13, Y1 = 0.16, CH = 0.06, CW = 0.045, R = 8, Cn = 6;
+  const back = (x, y, bodyOnly) => { let z = NaN; for (const p of pts) if (p.z < -0.08 && !(bodyOnly && p.cz) && Math.abs(p.x - x) < 0.035 && Math.abs(p.y - y) < 0.035) z = isNaN(z) ? p.z : Math.min(z, p.z); return z; }; // only the rear surface (z < -8 cm); empty cells are filled from the neighbouring row
+  const hw = (y) => W - Math.max(0, (y - (Y1 - CH)) / CH) * CW;
+  const raw = [], zz = []; for (let j = 0; j <= R; j++) { raw.push([]); for (let i = 0; i <= Cn; i++) { const y = Y0 + (Y1 - Y0) * j / R, x = -hw(y) + 2 * hw(y) * i / Cn; raw[j].push([x, y, back(x, y), back(x, y, 1)]); } }
+  for (let i = 0; i <= Cn; i++) for (let pass = 0; pass < R; pass++) for (let j = 0; j <= R; j++) if (isNaN(raw[j][i][2])) { const nb = (raw[j - 1] && !isNaN(raw[j - 1][i][2]) && raw[j - 1][i][2]) || (raw[j + 1] && !isNaN(raw[j + 1][i][2]) && raw[j + 1][i][2]); if (nb) raw[j][i][2] = nb; }
+  for (let j = 0; j <= R; j++) { zz.push([]); for (let i = 0; i <= Cn; i++) { let s = 0, n = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const r2 = raw[j + a] && raw[j + a][i + b]; if (r2) { s += r2[2]; n++; } } zz[j].push(Math.min(raw[j][i][2], s / n) - GAP); } } // smoothed, but never closer than the raw surface
+  const pos = [], uv = [], idx = []; const O = [], I = [];
+  for (let j = 0; j <= R; j++) { O.push([]); I.push([]); for (let i = 0; i <= Cn; i++) { const [x, y] = raw[j][i]; const zi = zz[j][i]; const edge = j === 0 || j === R || i === 0 || i === Cn; const ix = x * (edge ? 0.97 : 1), iy = edge ? y + (j === 0 ? 0.006 : j === R ? -0.006 : 0) : y;
+    I[j].push(pos.length / 3); pos.push(x, y, zi); uv.push(x * 6, y * 6); O[j].push(pos.length / 3); pos.push(ix, iy, zi - (edge ? TH * 0.55 : TH)); uv.push(x * 6 + 0.3, y * 6); } }
+  for (let j = 0; j < R; j++) for (let i = 0; i < Cn; i++) { const q = (G, a, b, c, d) => idx.push(G[a[0]][a[1]], G[b[0]][b[1]], G[c[0]][c[1]], G[a[0]][a[1]], G[c[0]][c[1]], G[d[0]][d[1]]); q(O, [j, i], [j + 1, i], [j + 1, i + 1], [j, i + 1]); q(I, [j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]); }
+  const ring = []; for (let i = 0; i <= Cn; i++) ring.push([0, i]); for (let j = 1; j <= R; j++) ring.push([j, Cn]); for (let i = Cn - 1; i >= 0; i--) ring.push([R, i]); for (let j = R - 1; j >= 1; j--) ring.push([j, 0]);
+  for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; idx.push(O[a[0]][a[1]], O[b[0]][b[1]], I[b[0]][b[1]], O[a[0]][a[1]], I[b[0]][b[1]], I[a[0]][a[1]]); }
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals();
+  const n = A.tex.acg_cloth && A.tex.acg_cloth.nor ? A.tex.acg_cloth.nor.clone() : null; if (n) { n.wrapS = n.wrapT = THREE.RepeatWrapping; n.needsUpdate = true; }
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, normalMap: n, side: THREE.DoubleSide, envMapIntensity: 0.25 }); const g = new THREE.Group(); g.add(new THREE.Mesh(ge, mat));
+  const ht = zz[R][Cn >> 1] - TH * 0.6; const hd = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0055, 4, 8, Math.PI), mat); hd.position.set(0, Y1 - 0.004, ht); hd.rotation.x = -0.35; hd.scale.set(1.15, 0.9, 1); g.add(hd); // nylon drag handle
+  // checks for the report: gap between the panel's inner face and the body, and any body point behind the inner face
+  let mn = 9, mx = -9, ub = -9, clip = 0; for (let j = 0; j <= R; j++) for (let i = 0; i <= Cn; i++) { const gp = raw[j][i][2] - zz[j][i]; mn = Math.min(mn, gp); mx = Math.max(mx, gp); const b = raw[j][i][3]; if (!isNaN(b) && raw[j][i][1] > 0.02) ub = Math.max(ub, b - zz[j][i]); } // gap to whatever is under it (back or cummerbund); ub = max gap to the bare back above the cummerbund
+  for (const p of pts) { if (p.y < Y0 || p.y > Y1 || Math.abs(p.x) > hw(p.y)) continue; const j = Math.round((p.y - Y0) / (Y1 - Y0) * R), i = Math.round((p.x + hw(p.y)) / (2 * hw(p.y)) * Cn); if (p.z < zz[j][i] - 0.002) clip++; }
+  g.userData.fit = { gapMinMM: +(mn * 1000).toFixed(1), gapMaxMM: +(mx * 1000).toFixed(1), upperBackGapMaxMM: +(ub * 1000).toFixed(1), bodyPtsBehindPanel: clip, tris: idx.length / 3 + 32 }; C.add(g); return g; }
 let pv_back = null;
 function initPreview() {
   const cv = $('pv'); const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
@@ -89,40 +115,77 @@ function initPreview() {
   // the same rigged operator as the first-person body; gloves are the hand/finger skin weights tinted in the glove colour (tintRig), like first person
   const { o: rig, B, anims } = cloneRig(); s.add(rig); rig.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
   const mixer = new THREE.AnimationMixer(rig); const clip = anims.find((c) => c.name === 'Idle_Loop'); if (clip) mixer.clipAction(clip).play();
-  rig.updateMatrixWorld(true); measureHand(B, 'L'); measureHand(B, 'R');
+  rig.updateMatrixWorld(true); measureHand(B, 'L'); measureHand(B, 'R'); prepFingers(B, 'L'); prepFingers(B, 'R'); B.handL.scale.setScalar(0.88); B.handR.scale.setScalar(0.88); // same hand size as first person
   // gear is parented to the bones, so it moves with the body; sizes/offsets measured from the mannequin's head and torso in bone space
   const gear = (name, bone, sc, pos, cut) => { const g = A.models[name]; if (!g || !bone) return null; const o = g.scene.clone(true); o.updateMatrixWorld(true);
     o.traverse((m) => { if (!m.isMesh) return; m.material = m.material.clone(); m.frustumCulled = false; if (cut != null) { const ge = m.geometry = m.geometry.clone(); const p = ge.attributes.position, ix = ge.index; const v = new THREE.Vector3(); const keep = []; const low = (i) => v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y < cut; const n = ix ? ix.count : p.count; for (let t = 0; t < n; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; if (!(low(a) && low(b) && low(c))) keep.push(a, b, c); } ge.setIndex(keep); } });
     const w = new THREE.Group(); w.add(o); w.scale.setScalar(sc); w.position.set(...pos); bone.add(w); return w; };
   const helmet = gear('gear_helmet', B.head, 0.152, [0, 0.145, -0.008], -0.5); // shell clears the head by 1.5-3 cm all round, rim just above the brow; dangling chin strap removed (it cut through the jaw)
   const carrier = gear('gear_carrier', B.spine003, 0.316, [0, -0.045, 0.049]); if (carrier) carrier.scale.set(0.316, 0.29, 0.337); // front plate panel 1 cm off the chest, rear cummerbund 1 cm off the back (29 cm deep torso), plate top at the sternum, straps over the shoulders
-  if (carrier) { const bp = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.31, 0.026, 2, 0.008), new THREE.MeshStandardMaterial({ roughness: 0.85 })); bp.position.set(0, 0.0, -0.165); bp.rotation.x = 0.12; B.spine003.add(bp); pv_back = bp; } // the asset is front-plate + harness only; real carriers have a back plate
+  mixer.update(0); rig.updateMatrixWorld(true); pv_back = rearPanel(rig, B, carrier);
   pv = { r, s, cam, rig, B, mixer, carrier, helmet, back: pv_back, cv, t: 0 }; window.VCAM.pv = pv; paintPreview();
 }
 function previewGun(k) { const d = WEAPONS[k]; const src = d && A.models[d.model]; if (!src) return null; const gr = new THREE.Group(); const c = src.scene.clone(true); c.rotation.set(...(d.rot || [0, 0, 0])); gr.add(c);
   c.traverse((q) => { if (/_b$|magazine_empty|bullet|_hit$/.test(q.name)) q.visible = false; if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.6; q.frustumCulled = false; } }); return gr; }
-// holds per primary, in the gun frame (-Z muzzle): palm targets from the weapon rig, finger/thumb directions, finger curl
-const HOLD = { carbine: { R: [[0.028, -0.062, 0.082], [-0.5, -0.3, -0.8], [0, 0.95, 0.3], { index: 0.25, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 }], L: [[-0.03, -0.035, -0.2], [0.85, 0.4, -0.15], [0, 0.1, -1], { index: 1.0, middle: 1.05, ring: 1.05, pinky: 1.05, thumb: 0.45 }] },
-  shotgun: { R: [[0.032, -0.055, 0.475], [-0.5, -0.35, -0.8], [0, 0.95, 0.3], { index: 0.25, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 }], L: [[-0.03, -0.06, 0.03], [0.85, 0.45, -0.1], [0, 0.1, -1], { index: 1.05, middle: 1.1, ring: 1.1, pinky: 1.1, thumb: 0.45 }] } };
 function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.traverse((m) => { if (m.isMesh) { m.material.color.setHex(c); if (rough) m.material.roughness = rough; } });
   if (pv.gloveK !== LO.gloves) { pv.gloveK = LO.gloves; tintRig(pv.rig, GLOVES[LO.gloves] ?? GLOVES.black, 0x2a2d30); }
-  if (pv.gunK !== LO.primary) { if (pv.gun) pv.gun.removeFromParent(); pv.gunK = LO.primary; pv.gun = previewGun(LO.primary); if (pv.gun) pv.rig.add(pv.gun); }
+  if (pv.gunK !== LO.primary) { if (pv.gun) pv.gun.removeFromParent(); pv.gunK = LO.primary; pv.gunBB = null; pv.gun = previewGun(LO.primary); if (pv.gun) pv.rig.add(pv.gun); }
   if (pv.sideK !== LO.side) { if (pv.holster) pv.holster.removeFromParent(); pv.sideK = LO.side; pv.holster = null; const p = previewGun(LO.side); const th = pv.B.thighR; if (p && th) { // belt holster on the right hip: muzzle down, slide forward, grip up and back
       const h = new THREE.Group(); const hm = new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.7 }); const body = new THREE.Mesh(new RoundedBoxGeometry(0.04, 0.16, 0.075, 2, 0.006), hm); body.position.set(0, -0.06, 0.005); h.add(body);
       p.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); h.add(p);
       pv.rig.add(h); h.position.set(-0.215, 0.83, -0.005); pv.rig.updateMatrixWorld(true); th.attach(h); pv.holster = h; } }
-  tint(pv.carrier, COLORS[LO.armor][1], 0.85); tint(pv.back, COLORS[LO.armor][1], 0.85); tint(pv.helmet, COLORS[LO.helmet][1], 0.5); }
-const _pv = { v: new THREE.Vector3(), q: new THREE.Quaternion() };
+  tint(pv.carrier, COLORS[LO.armor][1], 0.85); tint(pv.back, COLORS[LO.armor][1], 0.9); tint(pv.helmet, COLORS[LO.helmet][1], 0.5); }
+const _pv = { v: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
+// GRIPS were authored on the first-person arms asset (fp_arms), whose hand bones are rolled differently from the body rig's.
+// Re-express each authored hand in anatomical terms (finger direction, palm normal, palm centre in the gun frame) and rebuild
+// the body rig's wrist position + rotation from those, so the palm sits exactly where the first-person palm sits on the gun.
+// how far forward the body + plate carrier reach at each height (rig space, 2 cm bands from 0.6 m): the gun is kept in front of this
+function frontProfile(rig, B, carrier) { rig.updateMatrixWorld(true); const FR = new Array(55).fill(-1); const v = new THREE.Vector3(); const add = (q) => { const p = rig.worldToLocal(q); if (Math.abs(p.x) > 0.24) return; const i = Math.round((p.y - 0.6) / 0.02); if (i >= 0 && i < FR.length) FR[i] = Math.max(FR[i], p.z); };
+  rig.traverse((m) => { if (!m.isSkinnedMesh) return; const bones = m.skeleton.bones, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight; for (let i = 0; i < si.count; i += 2) { let bi = 0, bw = 0; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; bi = si.getComponent(i, k); } } if (/upper_arm|forearm|hand|f_|thumb|head/.test(bones[bi].name)) continue; m.getVertexPosition(i, v); add(m.localToWorld(v)); } });
+  if (carrier) { carrier.updateMatrixWorld(true); carrier.traverse((m) => { if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) add(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); }); }
+  for (let i = 1; i < FR.length - 1; i++) FR[i] = Math.max(FR[i], (FR[i - 1] + FR[i + 1]) / 2 - 0.01); return FR; }
+let FPH = null;
+function gripForRig(H, s, hb) { if (!FPH) { const o = SkeletonUtils.clone(A.models.fp_arms.scene); FPH = bonesOf(o); o.updateMatrixWorld(true); measureHand(FPH, 'L'); measureHand(FPH, 'R'); }
+  const hf = FPH['hand' + s].userData, hr = hb.userData, q = handQuatGun(H, s); const bas = (f, n) => { const a = f.clone().normalize(), b = n.clone().addScaledVector(a, -n.dot(a)).normalize(); return new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b)); };
+  const Mt = bas(hf.f.clone().applyQuaternion(q), hf.palmar.clone().applyQuaternion(q)), Ms = bas(hr.f, hr.palmar); const q2 = new THREE.Quaternion().setFromRotationMatrix(Mt.multiply(Ms.invert()));
+  const palmG = new THREE.Vector3(...H[s].p).add(hf.palm.clone().multiplyScalar(0.88).applyQuaternion(q)); const p2 = palmG.sub(hr.palm.clone().multiplyScalar(0.88).applyQuaternion(q2)); return { p: p2.toArray(), q: q2 }; }
+// per-finger contact: scale each finger's authored curl until its pad just meets the gun surface (ray tests along the finger's
+// palm-side line, offset by the finger's radius), so fingers touch the gun without sinking into it or floating off it
+const _rc = new THREE.Raycaster();
+function fitFingers(B, s, fing, gun, trigger) { let ms = []; gun.traverse((m) => { if (m.isMesh && /_hit$/.test(m.name)) ms.push(m); }); if (!ms.length) gun.traverse((m) => { let v = true; for (let o = m; o; o = o.parent) v = v && o.visible; if (m.isMesh && v) ms.push(m); }); /* the gun's closed contact proxy (*_hit) when it has one, as first person uses */ const hb = B['hand' + s]; const W = (o) => o.getWorldPosition(new THREE.Vector3());
+  const hq = hb.getWorldQuaternion(new THREE.Quaternion()); const ctr = hb.localToWorld(hb.userData.palm.clone()).addScaledVector(hb.userData.palmar.clone().applyQuaternion(hq).normalize(), 0.02); const out = {}, rep = {};
+  for (const f of ['f_index', 'f_middle', 'f_ring', 'f_pinky', 'thumb']) { const k = f === 'thumb' ? 'thumb' : f.slice(2); const a0 = fing[k]; if (!a0) continue;
+    const pose = (sc) => { const one = {}; one[k] = a0.map((j) => [j[0] > 0 ? j[0] * sc : j[0], j[1]]); const fq = fingerPose(B, s, one); const mine = {}; for (const n in fq) if (n.replace(/^DEF-/, '').replace(/\./g, '').startsWith(f)) { mine[n] = fq[n]; const b = B[n.replace(/^DEF-/, '').replace(/\./g, '')]; if (b) b.quaternion.copy(fq[n]); } hb.updateMatrixWorld(true); return mine; };
+    const touch = () => { const P = [1, 2, 3].map((i) => W(B[f + '0' + i + s])); P.push(P[2].clone().add(P[2].clone().sub(P[1]).multiplyScalar(0.85))); let hit = 0;
+      for (let i = 1; i < 3; i++) { const m = P[i].clone().add(P[i + 1]).multiplyScalar(0.5); const off = ctr.clone().sub(m); const d = P[i + 1].clone().sub(P[i]); off.addScaledVector(d.clone().normalize(), -off.dot(d.clone().normalize())).normalize().multiplyScalar(0.0075 * (i === 0 ? 0.9 : 0.75));
+        for (const o of [off, new THREE.Vector3()]) { _rc.set(P[i].clone().add(o), d.clone().normalize()); _rc.far = d.length(); if (_rc.intersectObjects(ms, false).length) hit = 1; } } return hit; };
+    if (trigger && f === 'f_index') { out[f] = pose(1); rep[k] = touch() ? 'touch' : 'clear'; continue; }
+    let best = 1; pose(1); if (touch()) { for (let sc = 0.97; sc >= 0.6; sc -= 0.03) { pose(sc); if (!touch()) { best = sc + 0.015; break; } best = sc; } } else { for (let sc = 1.03; sc <= 1.6; sc += 0.03) { pose(sc); best = sc; if (touch()) break; } } /* from the authored curl: open a sunk finger until it just clears, close a floating one until it just touches */ out[f] = pose(best); rep[k] = +best.toFixed(2); }
+  const fq = {}; for (const f in out) Object.assign(fq, out[f]); return { fq, rep }; }
 function drawPreview(dt) { if (!pv || $('cust').classList.contains('hidden')) return; const { r, cv, cam } = pv; const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   pv.t += dt; pv.mixer.update(dt); pv.rig.rotation.y = pv.yaw ?? Math.sin(pv.t * 0.4) * 0.6; /* pv.yaw: test/turntable override */ pv.rig.updateMatrixWorld(true);
-  const g = pv.gun, B = pv.B, H = HOLD[pv.gunK]; if (g && H) { // low ready: stock under the right arm, muzzle down-left in front of the legs; the gun is parented to the body, the arms are solved onto it every frame
+  const g = pv.gun, B = pv.B, H = GRIPS[pv.gunK]; if (g && H) { // low ready: stock under the right arm, muzzle down-left in front of the legs; the gun is parented to the body, the arms are solved onto it every frame
     if (pv.gunK === 'shotgun') { // port arms: the long pump gun diagonal across the chest, right hand on the grip at the belt, left hand on the forend by the left shoulder, muzzle up-left
       if (!pv.portQ) { const d = new THREE.Vector3(0.49, 0.82, 0.27).normalize(); const q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); let best = -9, bq = q0; for (let a = 0; a < 6.283; a += 0.05) { const q = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); if (up.z > best) { best = up.z; bq = q; } } pv.portQ = bq; }
-      g.quaternion.copy(pv.portQ); g.position.set(0.14, 1.32, 0.33).sub(new THREE.Vector3(...H.L[0]).applyQuaternion(g.quaternion)); }
-    else { g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0.5, -0.5, 0.7).normalize()); g.rotateZ(1.25); g.position.set(-0.07, 1.06, 0.24); } // carbine low ready: stock under the right arm, muzzle down-left
+      g.quaternion.copy(pv.portQ); g.position.set(-0.1, 1.12, 0.22).sub(new THREE.Vector3(...H.R.p).applyQuaternion(g.quaternion)); } // right wrist low by the right hip, muzzle up past the left shoulder
+    else { if (!pv.lowQ) { const d = new THREE.Vector3(0.75, -0.32, 0.58).normalize(); const q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); let best = -9; for (let a = 0; a < 6.283; a += 0.05) { const q = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const sc = up.y + 0.25 * up.z; if (sc > best) { best = sc; pv.lowQ = q; } } }
+      g.quaternion.copy(pv.lowQ); g.position.set(-0.1, 1.22, 0.22).sub(new THREE.Vector3(...H.R.p).applyQuaternion(g.quaternion)); } // carbine low ready across the body: upright, right hand on the grip in front of the right chest, muzzle down-left
+    if (pv.fitK !== pv.gunK) { pv.fitK = pv.gunK; pv.gunOff = new THREE.Vector3(); pv.HX = { R: gripForRig(H, 'R', B.handR), L: gripForRig(H, 'L', B.handL) }; { const tw = { shotgun: { R: [0, 0.014, 0] }, carbine: { L: [0, 0.006, 0] } }[pv.gunK] || {}; for (const k in tw) pv.HX[k].p = pv.HX[k].p.map((x, i) => x + tw[k][i]); } /* body-rig hands sit ~1 cm lower on these two grips than the first-person mesh (no glove inflation): nudge them up onto the gun */ const base = g.position.clone(); // once per gun: search a small offset so both wrists are comfortably inside arm reach AND no part of the gun is inside the carrier/body
+      if (!pv.front) pv.front = frontProfile(pv.rig, B, pv.carrier); const FR = pv.front; const bb = new THREE.Box3().setFromObject(g); bb.applyMatrix4(g.matrixWorld.clone().invert());
+      const arm = {}; for (const s of ['R', 'L']) { const ua = B['upper_arm' + s], fa = B['forearm' + s], hb = B['hand' + s]; const W = (o) => o.getWorldPosition(new THREE.Vector3()); arm[s] = { S: pv.rig.worldToLocal(W(ua)), L: W(ua).distanceTo(W(fa)) + W(fa).distanceTo(W(hb)) }; }
+      const M = new THREE.Matrix4(), smp = []; for (let k = 0; k <= 14; k++) for (const dy of [bb.min.y, (bb.min.y + bb.max.y) / 2]) smp.push(new THREE.Vector3(0, dy, bb.min.z + (bb.max.z - bb.min.z) * k / 14)); const tgt = { R: new THREE.Vector3(...pv.HX.R.p), L: new THREE.Vector3(...pv.HX.L.p) };
+      const qb = g.quaternion.clone(), pR = new THREE.Vector3(...pv.HX.R.p), Rw = pR.clone().applyQuaternion(qb).add(base), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+      const place = (o) => { g.quaternion.setFromAxisAngle(Y, o[4]).multiply(new THREE.Quaternion().setFromAxisAngle(X, o[3])).multiply(qb); g.position.copy(Rw).sub(pR.clone().applyQuaternion(g.quaternion)).add(new THREE.Vector3(o[0], o[1], o[2])); };
+      const cost = (o) => { place(o); g.updateMatrix(); M.copy(g.matrix); let c = 0.6 * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2]) + 0.08 * (o[3] * o[3] + o[4] * o[4]);
+        for (const s of ['R', 'L']) { const d = tgt[s].clone().applyMatrix4(M).distanceTo(arm[s].S) - 0.95 * arm[s].L; if (d > 0) c += 400 * d * d; }
+        for (const q0 of smp) { const q = q0.clone().applyMatrix4(M); const i = Math.round((q.y - 0.6) / 0.02); if (i < 0 || i >= FR.length || Math.abs(q.x) > 0.26) continue; const v = FR[i] + 0.015 - q.z; if (v > 0) c += 400 * v * v; } return c; };
+      let best = [0, 0, 0, 0, 0], bc = cost(best); for (const st of [0.04, 0.02, 0.01, 0.005]) for (let rep = 0; rep < 12; rep++) { let moved = false; for (let ax = 0; ax < 5; ax++) for (const sg of [-1, 1]) { const o = best.slice(); o[ax] += sg * st * (ax > 2 ? 4 : 1); const c = cost(o); if (c < bc) { bc = c; best = o; moved = true; } } if (!moved) break; }
+      place(best); pv.gunQ = g.quaternion.clone(); pv.gunP = g.position.clone(); pv.gunOff = best.map((x) => +x.toFixed(3)); pv.fitCost = bc; }
+    g.quaternion.copy(pv.gunQ); g.position.copy(pv.gunP);
     g.updateMatrixWorld(true);
     const gq = g.getWorldQuaternion(_pv.q); const Wd = (a) => new THREE.Vector3(...a).applyQuaternion(gq); const Pp = (a) => g.localToWorld(new THREE.Vector3(...a)); const Rl = (a) => pv.rig.localToWorld(new THREE.Vector3(...a));
-    for (const s of ['R', 'L']) { const [pa, f, t, cu] = H[s]; const hb = B['hand' + s]; const fW = Wd(f), tW = Wd(t); const wr = wristFor(hb, Pp(pa), fW, tW); twoBoneIK(B['upper_arm' + s], B['forearm' + s], hb, wr, Rl([s === 'R' ? -0.5 : 0.5, 0.85, -0.25])); orientHand(hb, fW, tW); curl(B, s, cu); } }
+    // the first-person grip data (src/grips.js): wrist position + rotation in the gun frame and every finger joint, authored against these guns with sinking <= 2.7 mm
+    for (const s of ['R', 'L']) { const hb = B['hand' + s], hg = H[s]; hb.scale.setScalar(0.88); /* the idle clip keys hand scale back to 1 */ const wq = gq.clone().multiply(pv.HX[s].q); twoBoneIK(B['upper_arm' + s], B['forearm' + s], hb, Pp(pv.HX[s].p), Rl([s === 'R' ? -0.5 : 0.5, 0.85, -0.25])); hb.quaternion.copy(hb.parent.getWorldQuaternion(_pv.q2).invert().multiply(wq)); pv.FQ = pv.FQ || {}; const fk = pv.gunK + s; if (!pv.FQ[fk]) { hb.updateMatrixWorld(true); const fg = s === 'R' ? Object.assign({}, hg.fing, { index: [[-12, 0], [3, 0], [3, 0]] }) : hg.fing; pv.FQ[fk] = fitFingers(B, s, fg, g, s === 'R'); } /* right index straight along the receiver above the trigger guard on both long guns */ const fq = pv.FQ[fk].fq; for (const n in fq) { const b = B[n.replace(/^DEF-/, '').replace(/\./g, '')]; if (b) b.quaternion.copy(fq[n]); } hb.updateMatrixWorld(true); pv.gap = pv.gap || {}; pv.gap[s] = +(hb.getWorldPosition(new THREE.Vector3()).distanceTo(Pp(pv.HX[s].p)) * 1000).toFixed(1); } }
   r.render(pv.s, cam); }
 $('bCust').onclick = () => { show('cust', true); buildCust(); if (!pv) initPreview(); };
 $('custDone').onclick = () => show('cust', false);
