@@ -28,3 +28,16 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
 
 ## Customize preview pockets/knee pads/ears (ld7)
 - Pocket stitch/velcro/shadow textures, polymer grain and ear geometry are code-generated. Nothing to attribute.
+## Soldier body (ld9)
+- Quaternius, "Universal Base Characters" (Standard, free), CC0 1.0. Pages: https://quaternius.com/packs/universalbasecharacters.html and
+  https://quaternius.itch.io/universal-base-characters (free "Universal Base Characters[Standard].zip", 122 MB, downloaded 2026-12-14;
+  License_Standard.txt in the zip: "CC0 1.0 Universal (CC0 1.0) Public Domain Dedication").
+  Used: Base Characters/Godot - UE/Superhero_Male_FullBody.gltf (body 12,566 tris, eyes 768, eyebrows 984; 65-bone UE-style humanoid with
+  fingers, T-pose, 1.81 m), Hairstyles/Rigged to Head Bone/Hair_Buzzed.gltf (830 tris), textures T_Superhero_Male_Dark (base colour),
+  T_Superhero_Male_Normal, T_Eye_Brown, T_Hair_1_BaseColor.
+  Processing (tools/build_agent_body.mjs, gltf-transform + three in node): every new bone mapped to the old Rigify DEF- bone; the mesh is
+  warped by linear-blend skinning with per-bone affine maps (head-to-head translation, bone direction rotation, scale along the bone only)
+  so its joints land on the old bind joints; weights renamed/merged to the old bones (top 4); feet Taubin-smoothed + inflated into
+  boots with a flat sole; crotch, abs and muscle detail under the uniform softened, sleeves +5 mm / trousers +8 mm ease. Old mannequin
+  mesh removed; skeleton, skin and all 25 animations untouched. Textures resized to 1024 (body colour, normal), 512 (hair), 128 (eyes).
+  Original pack kept in /workspace/ld9-src/ (not in the repo).

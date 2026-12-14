@@ -9,7 +9,7 @@ All third-party assets below were reused from the HELL PIPE (flooded-line) proje
 
 ## Characters (CC0)
 - Robbers, hostages and clerk: civilian survivor models (`survivor_worker_lo`, `survivor_commuter_lo`, `survivor_woman_lo`) — CC0 MakeHuman/MPFB bodies with **Universal Animation Library** clips by [Quaternius](https://quaternius.com) (CC0 1.0), assembled for HELL PIPE. Robbers are darkened and given a procedural knit balaclava in VCAM.
-- Customize-screen operator: Quaternius Universal Animation Library mannequin (`agent_rig`), CC0 1.0.
+- Customize-screen operator: Quaternius Universal Animation Library skeleton + animations (`agent_rig`), CC0 1.0; body mesh since ld9 = Quaternius Universal Base Characters Superhero_Male (CC0 1.0), see below.
 - Operator gear: `gear_helmet`, `gear_carrier` (CC0, assembled for HELL PIPE).
 
 ## Weapons (CC0)
@@ -53,3 +53,4 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 - ld7 stitched pocket textures, knee-pad polymer grain and the low-poly ears (src/main.js sewTex, pillow, kneePads, ears): procedural, generated in code. No third-party asset.
 
 - ld8 ear shells, pocket wrinkle/sag geometry and the knee-strap leg cross-section (src/main.js earGeo, pocketG, legSection): procedural, generated in code. No third-party asset.
+- ld9 soldier body (assets/models/agent_rig.glb meshes Body, Eyes, Brows, Hair): Quaternius "Universal Base Characters" (Standard/free version), Superhero_Male_FullBody + Hair_Buzzed + eyebrows, by @Quaternius, CC0 1.0 (License_Standard.txt in the pack: https://creativecommons.org/publicdomain/zero/1.0/). Pack: https://quaternius.com/packs/universalbasecharacters.html / https://quaternius.itch.io/universal-base-characters. Re-skinned in code (tools/build_agent_body.mjs) onto the existing Universal Animation Library skeleton and animations: per-bone warp onto the old joints, its own skin weights renamed to the old bones, toes smoothed into boots, underwear/abs softened under the uniform, textures cut to 1024/512 JPEG. Not required by CC0, credited anyway.
