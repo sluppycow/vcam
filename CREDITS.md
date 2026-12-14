@@ -49,3 +49,5 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 - Customize-preview combat uniform, knee pads and helmet chin strap (src/main.js uniformRig, kneePads, chinStrap): procedural, made for VCAM in code (vertex colours + an object-space twill/fibre shader, code-built geometry). No third-party texture or model.
 
 - ld6 uniform detail (cargo/shoulder pockets, seams, creases), hard-shell knee pads and the 64 px fabric texture (src/main.js uniformDetail, kneePads, fabTex): procedural, generated in code. No third-party asset.
+
+- ld7 stitched pocket textures, knee-pad polymer grain and the low-poly ears (src/main.js sewTex, pillow, kneePads, ears): procedural, generated in code. No third-party asset.

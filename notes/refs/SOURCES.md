@@ -25,3 +25,6 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
 
 ## Customize preview uniform detail (ld6)
 - Pockets, velcro fields, seams/creases, knee pad dome/rim/straps and the small twill texture are all code-generated. Nothing to attribute.
+
+## Customize preview pockets/knee pads/ears (ld7)
+- Pocket stitch/velcro/shadow textures, polymer grain and ear geometry are code-generated. Nothing to attribute.
