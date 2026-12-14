@@ -47,3 +47,5 @@ Poly Haven: [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor), [long_wh
 - First-person viewmodel arms (assets/models/fp_arms.glb, src/fpviewarms.js): 'fps arms (rigged only)' from OpenGameArt, https://opengameart.org/content/fps-arms-rigged-only (CC0; MakeHuman-based mesh by the OpenGameArt uploader, ~8k triangles, rigged hands and fingers). Converted FBX to GLB with FBX2glTF. Glove/sleeve textures (assets/tex/fparms_pack.jpg, fparms_nrm.jpg) were generated for VCAM from the model's UV layout. The code-built glove mesh from v3d was removed.
 
 - Customize-preview combat uniform, knee pads and helmet chin strap (src/main.js uniformRig, kneePads, chinStrap): procedural, made for VCAM in code (vertex colours + an object-space twill/fibre shader, code-built geometry). No third-party texture or model.
+
+- ld6 uniform detail (cargo/shoulder pockets, seams, creases), hard-shell knee pads and the 64 px fabric texture (src/main.js uniformDetail, kneePads, fabTex): procedural, generated in code. No third-party asset.

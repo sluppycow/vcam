@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { G, A } from './state.js';
-import { ARMOR } from './weapons.js';
+import { ARMOR, UNIFORMS } from './weapons.js';
 import { cloneRig, tintRig, hideBones } from './fparms.js';
 function fab(color, rep = 2, rough = 0.95) { const n = A.tex.acg_cloth && A.tex.acg_cloth.nor ? A.tex.acg_cloth.nor.clone() : null; if (n) { n.repeat.set(rep, rep); n.needsUpdate = true; } return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, normalMap: n, envMapIntensity: 0.2 }); }
 function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 1), m); o.position.set(x, y, z); o.rotation.x = rx; p.add(o); return o; }
 // First-person body = the real rigged operator model (head + arms collapsed so they never clip the camera), with the plate carrier fitted to the spine.
 export class FPBody {
-  constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, ac, { shadow: false }); hideBones(B, ['head', 'neck', 'upper_armL', 'upper_armR']);
+  constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, (UNIFORMS[lo.uniform] || UNIFORMS.ranger)[3], { shadow: false }); /* look-down body in the uniform's pants colour */ hideBones(B, ['head', 'neck', 'upper_armL', 'upper_armR']);
     o.scale.setScalar(0.985); G.scene.add(o); this.mx = new THREE.AnimationMixer(o); const clip = (n) => anims.find((c) => c.name === n); this.acts = {}; for (const n of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop']) { const c = clip(n); if (c) { const a = this.mx.clipAction(c); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; this.acts[n] = a; } }
     const s = A.models.gear_carrier; if (s) { const c = s.scene.clone(true); c.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.setHex(ac); m.material.roughness = 0.85; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const w = new THREE.Group(); w.add(c); w.scale.setScalar(0.5 / sz.x); G.scene.add(w); this.carrier = w; }
     o.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); }

@@ -22,3 +22,6 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
 
 ## Customize preview uniform (ld5)
 - No external texture used. Combat uniform = solid issue colours (ranger green sleeves/pants, tan combat-shirt torso under the armour, dark boots) with a procedural twill/fibre fabric shader; knee pads and chin strap are code-built geometry. Nothing to attribute.
+
+## Customize preview uniform detail (ld6)
+- Pockets, velcro fields, seams/creases, knee pad dome/rim/straps and the small twill texture are all code-generated. Nothing to attribute.

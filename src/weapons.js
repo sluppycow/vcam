@@ -38,6 +38,7 @@ export const WEAPONS = {
   service: { name: 'STEEL SERVICE PISTOL', slot: 'side', model: 'glock_service', mag: 8, rpm: 300, auto: false, dmg: 42, spread: 0.008, recoil: 0.04, snd: ['ffsl_bersa1', 'ffsl_bersa2'], sndRate: 0.85, reload: 1.9, hip: [0.02, -0.192, -0.41], hipPitch: 0, vmFov: 1.0, vmFovAds: 0.7, armRoot: [0, -0.37, 0.11], armRootAds: [0, -0.31, 0.1], rlHip: [0.17, -0.165, -0.5], rot: [0, 0, 0], rig: { grip: [0, -0.02, 0.07], palmR: [0.017, -0.03, 0.08], palmL: [-0.02, -0.045, 0.075], trigger: [0, 0.005, 0.008], magwell: [0, -0.06, 0.083], sight: [0, 0.0595, 0.08], rack: [0, 0.05, 0.07], magBottom: [0, -0.065, 0.083], adsD: 0.4 } },
 };
 export const GLOVES = { black: 0x232427, coyote: 0x8a7254, ranger: 0x4a5236, grey: 0x6a6e70 };
+export const UNIFORMS = { ranger: ['Ranger Green', 0x5c5446, 0x353a2d, 0x3a3a2d, 0x191816], coyote: ['Coyote', 0x5c5446, 0x5e5342, 0x534a3b, 0x231f1a], black: ['Black', 0x2a2b2c, 0x252628, 0x1e1f21, 0x121212] }; // combat uniforms: [label, shirt torso, sleeves, pants, boots]
 export const ARMOR = { black: 0x17181a, ranger: 0x434b32, coyote: 0x84704f, grey: 0x5e6264, navy: 0x1c2638 };
 const vis = (o) => { let v = true; let p = o; while (p) { if (p.visible === false) v = false; p = p.parent; } return v; };
 function visBox(root) { const b = new THREE.Box3(); root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh && vis(o)) { o.geometry.computeBoundingBox(); b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } }); return b; }
@@ -59,7 +60,7 @@ export class Arsenal {
   constructor(loadout) {
     this.vs = G.vmScene; this.list = [loadout.primary, loadout.side].filter((k) => WEAPONS[k]); this.state = {}; this.idx = 0; this.cool = 0; this.reloadT = 0; this.ads = 0; this.kick = 0; this.lag = new THREE.Vector2(); this.flashT = 0; this.equipT = 0.4; this.shots = 0; this.hits = 0;
     this.root = new THREE.Group(); this.vs.add(this.root); this.models = {};
-    const gc = GLOVES[loadout.gloves] ?? GLOVES.black, sc = ARMOR[loadout.armor] ?? ARMOR.black;
+    const gc = GLOVES[loadout.gloves] ?? GLOVES.black, sc = (UNIFORMS[loadout.uniform] || UNIFORMS.ranger)[2]; /* first-person sleeves = the chosen uniform's sleeve colour */
     const gm = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.75, envMapIntensity: 0.7 });
     for (const k of this.list) { const d = WEAPONS[k]; this.state[k] = { ammo: d.mag, reserve: d.mag * 4 };
       const gr = new THREE.Group(); const src = A.models[d.model]; const c = src ? src.scene.clone(true) : new THREE.Group(); gr.add(c);
