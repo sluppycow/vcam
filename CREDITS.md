@@ -15,7 +15,8 @@ All third-party assets below were reused from the HELL PIPE (flooded-line) proje
 ## Weapons (CC0)
 - 9mm polymer pistol (`mc_pistol`, base mesh by locarem, OpenGameArt, CC0; reworked by MyChief), compact weapon light (`mc_light`), 12 ga pump shotgun (`mc_shotgun`) — MyChief pack, CC0 1.0.
 - 5.56 carbine (`ar_carbine_base`): M4/AR-15 mesh from “[Various Small Arms](https://opengameart.org/content/various-small-arms-assault-rifles-sniper-pistol)” by **Tabasco** (CC-BY 3.0, later released CC0), modified.
-- [Service Pistol](https://polyhaven.com/a/service_pistol) — Mateusz Sadek, Poly Haven, CC0 (robber sidearm + Steel Service Pistol).
+- [Service Pistol](https://polyhaven.com/a/service_pistol) — Mateusz Sadek, Poly Haven, CC0 (robber sidearm).
+- Player service pistol (`glock_service`): “[High Poly Glock 18 (No Textures)](https://opengameart.org/content/high-poly-glock-18-no-textures)” by **locarem**, OpenGameArt, CC0 — decimated to 8.5k tris, widened to real slide/grip width, split into slide + frame, untextured materials.
 
 ## Props (Poly Haven, CC0 1.0)
 [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01), [Power Box 01](https://polyhaven.com/a/power_box_01), [Metal Trash Can](https://polyhaven.com/a/metal_trash_can), [Wet Floor Sign 01](https://polyhaven.com/a/WetFloorSign_01) (Fran Calvente), [Plastic Crate 03](https://polyhaven.com/a/plastic_crate_03), [Korean Fire Extinguisher 01](https://polyhaven.com/a/korean_fire_extinguisher_01), [Fire Alarm](https://polyhaven.com/a/fire_alarm), [Metal Toolbox](https://polyhaven.com/a/metal_toolbox), [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01), [Plastic Gallon Bottle](https://polyhaven.com/a/plastic_bottle_gallon), [Plastic Monobloc Chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01), [Trash Bag](https://polyhaven.com/a/trashbag), [Mounted Fluorescent Lights](https://polyhaven.com/a/mounted_fluorescent_lights) (Ulan Cabanilla; shipped, not currently placed).

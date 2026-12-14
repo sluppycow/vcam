@@ -12,3 +12,10 @@ v5 references (all public domain US Government works via Wikimedia Commons; all 
 - shotgun-navy-m500-right.jpg: "180308-N-LI768-2658 - PO2 Teresa Lopez-Webster fires Mossberg 500 shotgun in San Diego, California.jpg", U.S. Navy photo by MC2 Devin M. Langer. https://commons.wikimedia.org/wiki/File:180308-N-LI768-2658_-_PO2_Teresa_Lopez-Webster_fires_Mossberg_500_shotgun_in_San_Diego,_California.jpg
 - shotgun-army-m500-right.jpg: "2CR Soldiers qualify on the M500 shotgun (5593332).jpg", U.S. Army photo by Sgt. Timothy Hamlin. https://commons.wikimedia.org/wiki/File:2CR_Soldiers_qualify_on_the_M500_shotgun_(5593332).jpg
 - Firing-hand text: TC 3-22.9 Rifle and Carbine (2016, public release): back strap high in the web of the hand, trigger finger indexed on the lower receiver outside the trigger guard, no gap between middle finger and trigger guard.
+
+Round 7 service pistol model (shipped as assets/models/glock_service.glb):
+- "High Poly Glock 18 (No Textures)" by locarem, OpenGameArt: https://opengameart.org/content/high-poly-glock-18-no-textures
+  File: https://opengameart.org/sites/default/files/Glock_HighPoly.obj  License on the page: CC0 (checked 2026-12-13).
+  Processing (trimesh): 30,648 -> 8,500 tris (quadric decimation), scaled to 202 mm overall length, width x1.45
+  (source slide was ~21 mm; real Glock slide ~25.5 mm, frame/grip ~30 mm), split into glock_slide / glock_frame by height,
+  flat untextured materials. Original kept in /workspace/vcam-assets/ (not in the repo).
