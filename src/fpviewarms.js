@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { A } from './state.js';
-import { bonesOf, saveRest, resetBones, twoBoneIK, measureHand, orientHand, curl, wristFor, aimBoneTo } from './fparms.js';
+import { bonesOf, saveRest, resetBones, twoBoneIK, measureHand, orientHand, curl, wristFor, aimBoneTo, clampFingers } from './fparms.js';
 // First-person viewmodel arms: artist-made rigged FPS arms ("fps arms (rigged only)", OpenGameArt, CC0, MakeHuman-based mesh),
 // dressed in code as a tactical operator: gloves (inflated, knit/grain texture, stitched seams, velcro gauntlet) and combat-shirt
 // sleeves (twill weave, fabric folds, hem over the glove cuff). Glove/sleeve colours come from Customize.
@@ -67,7 +67,7 @@ export class FPViewArms {
         const ang = M.hd.angleTo(M.fd), lim = ang / o0; const ax = new THREE.Vector3().crossVectors(M.hd, M.fd).normalize(); const q = new THREE.Quaternion().setFromAxisAngle(ax, ang - lim); f = f.clone().applyQuaternion(q); t = t.clone().applyQuaternion(q); orientHand(h, f, t); curl(B, s, ud.curl || {}); M = measure(); A = angs(M.fd, M.hd, M.nW); }
       const dg = (r) => +THREE.MathUtils.radToDeg(r).toFixed(1); this.wrist[s] = { flex: dg(A.flex), dev: dg(A.dev), raw: [dg(A0.flex), dg(A0.dev)], clamped: o0 > 1 };
       // finger aim targets, rejected if they would hyperextend a finger (fingers only flex toward the palm)
-      if (ud.aim) for (const kk in ud.aim) { const nm = kk === 'thumb' ? 'thumb' : 'f_' + kk; const b0 = B[nm + '01' + s], b2 = B[nm + '03' + s]; if (!b0 || !b2) continue; const q0 = b0.quaternion.clone(); aimBoneTo(b0, b2, gr.localToWorld(new THREE.Vector3(...ud.aim[kk])));
+      if (ud.aim) for (const kk in ud.aim) { const nm = kk === 'thumb' ? 'thumb' : 'f_' + kk; const b0 = B[nm + '01' + s], b2 = B[nm + '03' + s]; if (!b0 || !b2) continue; const q0 = b0.quaternion.clone(); aimBoneTo(b0, b2, gr.localToWorld(new THREE.Vector3(...ud.aim[kk]))); clampFingers(B, s);
         if (kk !== 'thumb') { const dir = WP(b2).sub(WP(b0)).normalize(); const bend = Math.atan2(dir.dot(M.nW), dir.dot(M.hd)); if (bend < -0.05 || bend > 1.75) { b0.quaternion.copy(q0); b0.updateMatrixWorld(true); } } } }
   }
 }

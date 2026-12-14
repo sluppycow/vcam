@@ -29,9 +29,19 @@ export function measureHand(B, s) { const h = B['hand' + s]; h.updateMatrixWorld
 const basis = (f, t) => { const tt = t.clone().addScaledVector(f, -t.dot(f)).normalize(); const n = new THREE.Vector3().crossVectors(f, tt); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, tt, n)); };
 export function handQuat(h, fW, tW) { const ql = basis(h.userData.f, h.userData.t); const qw = basis(fW.clone().normalize(), tW.clone().normalize()); return qw.multiply(ql.invert()); }
 export function orientHand(h, fW, tW) { const want = handQuat(h, fW, tW); const pq = h.parent.getWorldQuaternion(q2).invert(); h.quaternion.copy(pq.multiply(want)); h.updateMatrixWorld(true); }
+
+// human finger limits: flexion only (MCP 0-90, PIP 0-100, DIP 0-80 deg), no hyperextension, sideways spread only at the knuckle (+-15 deg)
+const _A = new THREE.Vector3(), _q = new THREE.Quaternion();
+export function clampFingers(B, s) { const h = B['hand' + s]; const sg = (h && h.userData && h.userData.sign) || {};
+  for (const f of ['f_index', 'f_middle', 'f_ring', 'f_pinky']) { const g = sg[f]; const A = g && g.axis ? _A.copy(g.axis).normalize() : _A.set(1, 0, 0); const sn = g && g.sign ? g.sign : 1;
+    for (let i = 1; i <= 3; i++) { const b = B[f + '0' + i + s]; if (!b || !b.userData.rest) continue; const d = b.userData.rest.clone().invert().multiply(b.quaternion); if (d.w < 0) { d.x = -d.x; d.y = -d.y; d.z = -d.z; d.w = -d.w; }
+      let tw = 2 * Math.atan2(d.x * A.x + d.y * A.y + d.z * A.z, d.w); const Qt = new THREE.Quaternion().setFromAxisAngle(A, tw); const sw = d.clone().multiply(Qt.invert()); if (sw.w < 0) { sw.x = -sw.x; sw.y = -sw.y; sw.z = -sw.z; sw.w = -sw.w; }
+      const swA = 2 * Math.acos(Math.min(1, sw.w)); const lim = i === 1 ? 0.26 : 0; const k = swA > 1e-5 ? Math.min(swA, lim) / swA : 0; const sw2 = new THREE.Quaternion(sw.x * k, sw.y * k, sw.z * k, 1); const sl = Math.sqrt(sw2.x * sw2.x + sw2.y * sw2.y + sw2.z * sw2.z); if (sl > 1e-9) sw2.setFromAxisAngle(new THREE.Vector3(sw.x, sw.y, sw.z).normalize(), swA * k); else sw2.set(0, 0, 0, 1);
+      let fl = tw * sn; fl = Math.min(Math.max(fl, 0), [1.57, 1.75, 1.4][i - 1]); const Qt2 = new THREE.Quaternion().setFromAxisAngle(A, fl * sn); b.quaternion.copy(b.userData.rest).multiply(sw2.multiply(Qt2)); } }
+  if (h) h.updateMatrixWorld(true); }
 export function curl(B, s, c) { // c: radians per joint for each finger; spread: optional sideways
   const h = B['hand' + s]; const sg = (h.userData && h.userData.sign) || {};
-  for (const [f, n] of [['f_index', 'index'], ['f_middle', 'middle'], ['f_ring', 'ring'], ['f_pinky', 'pinky'], ['thumb', 'thumb']]) for (let i = 1; i <= 3; i++) { const b = B[f + '0' + i + s]; if (!b) continue; b.quaternion.copy(b.userData.rest); let ang = c[n] ?? 1; if (Array.isArray(ang)) ang = ang[i - 1]; const g = sg[f]; if (g && g.axis) b.rotateOnAxis(g.axis, ang * g.sign); else b.rotateX(ang); } }
+  for (const [f, n] of [['f_index', 'index'], ['f_middle', 'middle'], ['f_ring', 'ring'], ['f_pinky', 'pinky'], ['thumb', 'thumb']]) for (let i = 1; i <= 3; i++) { const b = B[f + '0' + i + s]; if (!b) continue; b.quaternion.copy(b.userData.rest); let ang = c[n] ?? 1; if (Array.isArray(ang)) ang = ang[i - 1]; if (n !== 'thumb') ang = Math.min(Math.max(ang, 0), [1.57, 1.75, 1.4][i - 1]); const g = sg[f]; if (g && g.axis) b.rotateOnAxis(g.axis, ang * g.sign); else b.rotateX(ang); } }
 // wrist target so that the measured palm centre lands on palmW with orientation (fW,tW)
 export function wristFor(h, palmW, fW, tW) { const q = handQuat(h, fW, tW); return palmW.clone().sub(h.userData.palm.clone().applyQuaternion(q)); }
 // glove / sleeve tint by skin weights (hand + finger bones -> glove colour), plus subtle fabric micro-normal via shader
