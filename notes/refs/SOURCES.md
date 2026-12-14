@@ -19,3 +19,6 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
   Processing (trimesh): 30,648 -> 8,500 tris (quadric decimation), scaled to 202 mm overall length, width x1.45
   (source slide was ~21 mm; real Glock slide ~25.5 mm, frame/grip ~30 mm), split into glock_slide / glock_frame by height,
   flat untextured materials. Original kept in /workspace/vcam-assets/ (not in the repo).
+
+## Customize preview uniform (ld5)
+- No external texture used. Combat uniform = solid issue colours (ranger green sleeves/pants, tan combat-shirt torso under the armour, dark boots) with a procedural twill/fibre fabric shader; knee pads and chin strap are code-built geometry. Nothing to attribute.
