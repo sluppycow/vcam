@@ -129,6 +129,7 @@ export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
     super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
     for (const o of this.meshes) { const n = o.material.name || ''; if (!/eye|teeth|lash|brow/i.test(n)) { o.material = o.material.clone(); o.material.color.setRGB(0.15 + Math.random() * 0.04, 0.15, 0.16); if (o.material.emissive) { o.material.emissive.setRGB(0, 0, 0); o.material.emissiveMap = null; } if (o.material.vertexColors) o.material.vertexColors = false; if (o.material.map) o.material.color.multiplyScalar(0.7); } }
+    for (const o of this.meshes) if (/gloves/.test(o.name)) { const m = o.material; m.color.setRGB(0.62, 0.60, 0.58); /* lift black glove albedo so the gloved fists read in the dark grab */ m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { float rim = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 3.0); gl_FragColor.rgb += vec3(0.10, 0.095, 0.09) * rim; }'); }; m.customProgramCacheKey = () => 'robberGloveRim'; }
     const mask = buildRobberMask(this.model) || new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); this.mask = mask; this.fitMask = mask.name === 'robberMask'; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
     const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
@@ -213,7 +214,10 @@ export class Robber extends Person {
     if (this.gun) this.gun.visible = false;
     // knife is attached to the right hand bone: the handle runs through the closed fist, the guard sits just past the
     // thumb/index side, and the blade comes out of the fist toward the camera/face
-    { const handT = cp.clone().addScaledVector(cf, 0.36).addScaledVector(cr, 0.15).addScaledVector(cu, -0.15 + wob);
+    { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
+      const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
+      const jit = 0.004 * (1 + ms0);
+      const handT = cp.clone().addScaledVector(cf, 0.345 - push + Math.sin(t * 23) * jit).addScaledVector(cr, 0.0 + Math.sin(t * 17) * jit).addScaledVector(cu, -0.12 + wob + Math.cos(t * 19) * jit);
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).add(V().set(0, -0.6, 0)).addScaledVector(rr, 0.45)); }
     { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
@@ -225,7 +229,7 @@ export class Robber extends Person {
       { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
         const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
         const ax0 = ix0.sub(pk0).normalize();
-        const want = cf.clone().negate().multiplyScalar(0.55).addScaledVector(cu, 0.62).addScaledVector(cr, -0.55).normalize();
+        const want = cp.clone().sub(hw); want.y *= 0.25; want.normalize().addScaledVector(cu, 0.02 * fight).normalize(); // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
         const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
         const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
         H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
@@ -239,7 +243,7 @@ export class Robber extends Person {
       const toCam = cp.clone().sub(palmC).normalize();
       let dir = ax.clone(); if (dir.dot(toCam) < 0) dir.negate();
       // blend a bit toward the camera so the tip comes at the lens
-      dir.addScaledVector(toCam, 0.35).normalize();
+      void toCam; // blade stays exactly along the fist axis so the handle stays inside the fist
       const guardW = palmC.clone().addScaledVector(dir, ix.distanceTo(pk) * 0.5 + 0.012);
       // blade flat faces the camera
       let side = V().crossVectors(cf, dir); if (side.lengthSq() < 1e-4) side = V().crossVectors(cu, dir); side.normalize();
