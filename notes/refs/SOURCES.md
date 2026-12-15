@@ -46,3 +46,7 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
 - Boots, belt, bloused cuffs, glove shell + knuckle armour + velcro wrist cuff: generated in tools/build_agent_body.mjs from the CC0 body mesh (weights copied from the nearest body vertex; armour rigid on the hand / proximal phalanx bones). No external asset.
 - Face realism (smaller eyes, thinner brows, buzz cut painted in the shader, stubble/pores/grime) and glove materials: procedural, in src/main.js and src/fpviewarms.js.
 - Reference for proportions only (no assets copied): common issue tactical gloves (synthetic leather palm, stretch-knit back, TPR knuckle guard, hook-and-loop wrist strap) and lugged combat boots.
+
+## Round 11 (ld11)
+- No new assets. Kit merge, glove smoothing, carrier LOD (meshoptimizer simplify of the CC0 carrier), weapon-light near-field falloff on the operator's own body, shotgun wrap grip solved against the Fore_Stock mesh, pump rack in gun space.
+- Reference only: weapon-light beam formation (hotspot thrown far, wide dim spill up close); pump-shotgun support hand (palm under the forend, fingers over the far side, thumb along the near side).

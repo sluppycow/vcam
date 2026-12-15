@@ -1,4 +1,4 @@
-// Rebuilds assets/models/agent_rig.glb (ld9, ld10 kit). Not run by the game.
+// Rebuilds assets/models/agent_rig.glb (ld9, ld10 kit, ld11 merged Kit mesh + smoothed glove shell). Not run by the game.
 // Needs (outside the repo): npm i @gltf-transform/core@4 @gltf-transform/extensions@4 three sharp
 //   OLD  = the pre-ld9 rig: git show 42c4639:assets/models/agent_rig.glb > agent_rig_orig.glb
 //   NEW  = Superhero_Male_FullBody.gltf from Quaternius "Universal Base Characters" (Standard, CC0) copied to GLB
@@ -146,15 +146,16 @@ const extra = [];
 { // boots
   const m = Mesh(); const RUB = hex(0x101010), WELT = hex(0x1b1815), LACE = hex(0x1d1b18), EYE = hex(0x3c3c3a);
   for (const sg of [-1, 1]) { const S2 = sg > 0 ? 'L' : 'R'; const fp = []; for (let i = 0; i < BN; i++) if (body.P[i*3] * sg > 0 && body.P[i*3+1] < 0.05 && footW(i) > 0.5) fp.push([body.P[i*3], body.P[i*3+2]]);
-    const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cz = fp.reduce((s, p) => s + p[1], 0) / fp.length; const K = 96; const R = profile(fp, cx, cz, K).map((r) => r + 0.006);
+    const cx = fp.reduce((s, p) => s + p[0], 0) / fp.length, cz = fp.reduce((s, p) => s + p[1], 0) / fp.length; const K = 48; const R = profile(fp, cx, cz, K).map((r) => r + 0.006);
     const rings = [[0.0, -0.003, 0, RUB], [0.003, 0, 1, RUB], [0.011, 0, 1, RUB], [0.013, 0, 0, RUB], [0.029, 0.001, 0, RUB], [0.0305, 0.0035, 0, WELT], [0.037, 0.0035, 0, WELT], [0.038, -0.004, 0, WELT]];
-    const ids = rings.map(([y, dr, lug, c]) => { const a = []; for (let k = 0; k < K; k++) { const th = ang(k, K); const r = R[k] + dr - (lug && (Math.floor(k / 3) % 2) ? 0.003 : 0); a.push(m.v(cx + Math.cos(th) * r, y, cz + Math.sin(th) * r, c)); } return a; });
+    const ids = rings.map(([y, dr, lug, c]) => { const a = []; for (let k = 0; k < K; k++) { const th = ang(k, K); const r = R[k] + dr - (lug && (Math.floor(k / 2) % 2) ? 0.003 : 0); a.push(m.v(cx + Math.cos(th) * r, y, cz + Math.sin(th) * r, c)); } return a; });
     for (let j = 0; j < ids.length - 1; j++) for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; m.q(ids[j][k], ids[j + 1][k], ids[j + 1][k2], ids[j][k2]); }
     const bc = m.v(cx, 0.0, cz, RUB), tc = m.v(cx, 0.036, cz, WELT); for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; m.t(bc, ids[0][k2], ids[0][k]); m.t(tc, ids[ids.length - 1][k], ids[ids.length - 1][k2]); }
     // instep + shaft lacing path on the shaped upper
     const bx = P(OB.M['DEF-foot.' + S2]).x; const up = []; for (let i = 0; i < BN; i++) if (body.P[i*3] * sg > 0 && footW(i) + (body.P[i*3+1] < 0.21 ? 0.5 : 0) > 0.45 && Math.abs(body.P[i*3] - bx) < 0.011) up.push(i);
     const path = []; for (let z = 0.072; z >= 0.0; z -= 0.012) { let best = null; for (const i of up) if (Math.abs(body.P[i*3+2] - z) < 0.008 && (!best || body.P[i*3+1] > best[1])) best = [body.P[i*3], body.P[i*3+1], body.P[i*3+2]]; if (best) path.push(best); }
     for (let y = 0.11; y <= 0.19; y += 0.013) { let best = null; for (const i of up) if (Math.abs(body.P[i*3+1] - y) < 0.0065 && body.P[i*3+2] > -0.03 && (!best || body.P[i*3+2] > best[2])) best = [body.P[i*3], body.P[i*3+1], body.P[i*3+2]]; if (best) path.push(best); }
+    { const ok2 = path.filter((p) => p[1] > 0.06).sort((a, c) => a[1] - c[1]); path.length = 0; for (const p of ok2) { const l = path[path.length - 1]; if (!l || (p[1] - l[1] > 0.006 && p[2] <= l[2] + 0.004)) path.push(p); } } // ld11: monotonic toe->shin lacing line (r10 path jumped to the sole and back = doubled eyelets/laces)
     // resample every 1.6 cm along the path
     const st = [path[0]]; let acc = 0; for (let i = 1; i < path.length; i++) { const a = path[i - 1], c = path[i]; const L = Math.hypot(c[0]-a[0], c[1]-a[1], c[2]-a[2]); let s = 0.016 - acc; while (s <= L) { const t = s / L; st.push([a[0] + (c[0]-a[0]) * t, a[1] + (c[1]-a[1]) * t, a[2] + (c[2]-a[2]) * t]); s += 0.016; } acc = L - (s - 0.016); }
     const nrmAt = (i) => { const a = st[Math.max(0, i - 1)], c = st[Math.min(st.length - 1, i + 1)]; const t = [c[0]-a[0], c[1]-a[1], c[2]-a[2]]; const n = [0, -t[2], t[1]]; const l = Math.hypot(...n) || 1; return n.map((x) => x / l); };
@@ -176,48 +177,58 @@ const extra = [];
   box(sc.cx - 0.03, sc.cx + 0.03, 0.952, 1.002, fz - 0.002, fz + 0.007, BK); box(sc.cx - 0.004, sc.cx + 0.004, 0.958, 0.996, fz + 0.007, fz + 0.009, BK);
   extra.push(finish(m, 'Belt', (j) => Math.abs(body.P[j*3+1] - 0.977) < 0.03)); }
 { // bloused trouser cuffs over the boot tops
-  const m = Mesh(); const C0 = [1, 1, 1]; const K = 48;
-  for (const sg of [-1, 1]) { const keep = (x) => x * sg > 0; const s0 = section(0.186, keep, K), s1 = section(0.222, keep, K), s2 = section(0.258, keep, K); const NR = 12; const ids = [];
+  const m = Mesh(); const C0 = [1, 1, 1]; const K = 32;
+  for (const sg of [-1, 1]) { const keep = (x) => x * sg > 0; const s0 = section(0.186, keep, K), s1 = section(0.222, keep, K), s2 = section(0.258, keep, K); const NR = 6; const ids = [];
     for (let j = 0; j <= NR; j++) { const t = j / NR, y = 0.186 + 0.072 * t; const A = t < 0.5 ? s0 : s1, Bs = t < 0.5 ? s1 : s2, u2 = t < 0.5 ? t * 2 : (t - 0.5) * 2; const cx = A.cx + (Bs.cx - A.cx) * u2, cz = A.cz + (Bs.cz - A.cz) * u2; const a = [];
       const bulge = Math.pow(Math.sin(Math.PI * t), 0.8) * (t < 0.75 ? 1 : 1 - (t - 0.75) * 2.2);
       for (let k = 0; k < K; k++) { const th = ang(k, K); const r = A.R[k] + (Bs.R[k] - A.R[k]) * u2 + 0.0015 + 0.0055 * bulge + 0.002 * bulge * Math.sin(7 * th + 3 * t + sg) + 0.0015 * Math.sin(13 * th - 5 * t); a.push(m.v(cx + Math.cos(th) * r, y - 0.004 * bulge * (0.5 + 0.5 * Math.sin(5 * th)), cz + Math.sin(th) * r, C0)); } ids.push(a); }
     for (let j = 0; j < NR; j++) for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; m.q(ids[j][k], ids[j + 1][k], ids[j + 1][k2], ids[j][k2]); } }
   extra.push(finish(m, 'Cuff', (j) => body.P[j*3+1] > 0.15 && body.P[j*3+1] < 0.3)); }
 
-{ // ---- tactical gloves: a separate glove shell over the hand (+2.5 mm, open end under the cuff), moulded knuckle guard + finger
-  // pads, back-of-hand pad, and a velcro wrist cuff over the sleeve. One mesh 'Gloves'; COLOR_0 = (shade, part, finger joint t):
-  // part 0 = glove shell, 0.5 = cuff/velcro, 1 = armour. Shell/cuff copy body weights; armour is rigid on its bone.
+{ // ---- tactical gloves (ld11): ONE glove shell over the hand (+2.5 mm), smoothed (Taubin) so the low-poly fingers read round; the knuckle
+  // guard, proximal finger pads and back-of-hand pad are soft displacements of that shell (no separate domes); a velcro wrist cuff with
+  // a raised strap is part of the same mesh. COLOR_0 = (shade, part, t): part 0..0.4 = fabric -> moulded armour blend, 0.5 = cuff,
+  // t = finger joint coordinate on the shell / velcro strap mask on the cuff. The body's own hand + wrist triangles under the shell are removed.
   const m = Mesh(); const handRe = /hand|f_|thumb/; const SIDE = (nm) => nm.endsWith('.L') ? 1 : nm.endsWith('.R') ? -1 : 0;
   const hJ = new Map(); OB.J.forEach((j, i) => { const nm = j.getName(); if (handRe.test(nm)) hJ.set(i, SIDE(nm)); });
   const faJ = new Map([[oIdx['DEF-forearm.L'], 1], [oIdx['DEF-forearm.R'], -1]]);
   const vJ = [], vW = [], vE = []; let curE = null; const V2 = (x, y, z, sh, part, t, J4, W4) => { const i = m.v(x, y, z, [sh, part, t]); vJ[i] = J4; vW[i] = W4; vE[i] = curE(x, y, z); return i; };
+  globalThis.__gloveSel = new Uint8Array(BN);
   for (const sg of [1, -1]) { const S2 = sg > 0 ? 'L' : 'R'; const wr = P(OB.M['DEF-hand.' + S2]); const map2 = new Int32Array(BN).fill(-1);
     const finT = (i) => { let bi = -1, bw = 0; for (let k = 0; k < 4; k++) if (body.W[i*4+k] > bw) { bw = body.W[i*4+k]; bi = body.J[i*4+k]; } const nm = OB.J[bi].getName(); const mm = nm.match(/(f_\w+|thumb)\.0(\d)/); if (!mm) return 0; const p0 = P(OB.M[nm]); const nx = OB.J.find((j) => j.getName() === nm.replace('.0' + mm[2], '.0' + (+mm[2] + 1))); const p1 = nx ? P(OB.M[nx.getName()]) : null; const L = p1 ? p1.distanceTo(p0) : 0.028; const d = p1 ? p1.clone().sub(p0).normalize() : new THREE.Vector3(sg, 0, 0); const v = new THREE.Vector3(body.P[i*3], body.P[i*3+1], body.P[i*3+2]).sub(p0); return Math.min(0.99, Math.max(0.01, (+mm[2] - 1 + v.dot(d) / L) / 3)); };
-    for (let i = 0; i < BN; i++) { let h = 0, fa = 0; for (let k = 0; k < 4; k++) { const j = body.J[i*4+k], w = body.W[i*4+k]; if (hJ.get(j) === sg) h += w; if (faJ.get(j) === sg) fa += w; } const along = (body.P[i*3] - wr.x) * sg; if (!(h > 0.01 || (fa > 0 && along > -0.058 && along < 0.02))) continue;
-      const off = 0.0025; curE = () => [body.N[i*3], body.N[i*3+1], body.N[i*3+2]]; map2[i] = V2(body.P[i*3] + body.N[i*3] * off, body.P[i*3+1] + body.N[i*3+1] * off, body.P[i*3+2] + body.N[i*3+2] * off, 1, 0, finT(i), Array.from(body.J.slice(i*4, i*4+4)), Array.from(body.W.slice(i*4, i*4+4))); }
+    const sel = []; const hw = new Float32Array(BN); for (let i = 0; i < BN; i++) { let h = 0, fa = 0; for (let k = 0; k < 4; k++) { const j = body.J[i*4+k], w = body.W[i*4+k]; if (hJ.get(j) === sg) h += w; if (faJ.get(j) === sg) fa += w; } hw[i] = h; const along = (body.P[i*3] - wr.x) * sg; if (h > 0.01 || (fa > 0 && along > -0.058 && along < 0.02)) { sel.push(i); globalThis.__gloveSel[i] = 1; } }
+    const inS = new Uint8Array(BN); sel.forEach((i) => (inS[i] = 1)); const nb = new Map(); sel.forEach((i) => nb.set(i, new Set())); const edgeCnt = new Map();
+    for (let t = 0; t < body.I.length; t += 3) { const tri = [body.I[t], body.I[t+1], body.I[t+2]]; if (!tri.every((i) => inS[i])) continue; for (let e = 0; e < 3; e++) { const a = tri[e], c = tri[(e + 1) % 3]; nb.get(a).add(c); nb.get(c).add(a); const key = a < c ? a + '_' + c : c + '_' + a; edgeCnt.set(key, (edgeCnt.get(key) || 0) + 1); } }
+    const bnd = new Uint8Array(BN); for (const [key, c] of edgeCnt) if (c === 1) { const [a, c2] = key.split('_').map(Number); bnd[a] = bnd[c2] = 1; }
+    const SP = new Map(sel.map((i) => [i, [body.P[i*3], body.P[i*3+1], body.P[i*3+2]]]));
+    for (let it = 0; it < 12; it++) for (const f of [0.5, -0.53]) { const nx = new Map(); for (const i of sel) { const p = SP.get(i); const ns = nb.get(i); if (bnd[i] || !ns.size || hw[i] < 0.6) { nx.set(i, p); continue; } const a = [0, 0, 0]; for (const j of ns) { const q = SP.get(j); a[0] += q[0]; a[1] += q[1]; a[2] += q[2]; } const n = ns.size; nx.set(i, [p[0] + f * (a[0] / n - p[0]), p[1] + f * (a[1] / n - p[1]), p[2] + f * (a[2] / n - p[2])]); } for (const [i, p] of nx) SP.set(i, p); }
+    // soft armour bumps (bind pose: fingers along x, back of the hand +y)
+    const bumps = []; for (const f of ['index', 'middle', 'ring', 'pinky']) { const p1 = P(OB.M['DEF-f_' + f + '.01.' + S2]), p2 = P(OB.M['DEF-f_' + f + '.02.' + S2]); bumps.push([p1.x - sg * 0.005, p1.z, 0.0125, 0.0135, 0.0042]); bumps.push([(p1.x + p2.x) / 2, p1.z, 0.0095, 0.0078, 0.0024]); }
+    bumps.push([wr.x + sg * 0.055, wr.z - 0.002, 0.021, 0.026, 0.0026]);
+    for (const i of sel) { const p = SP.get(i); const nY = body.N[i*3+1]; const dors = Math.min(1, Math.max(0, (nY - 0.15) / 0.35)); let hgt = 0, am = 0; if (dors > 0) for (const [bx, bz, rx, rz, H] of bumps) { const q = 1 - ((p[0] - bx) / rx) ** 2 - ((p[2] - bz) / rz) ** 2; if (q <= 0) continue; const qq = Math.min(1, q); hgt = Math.max(hgt, H * (1 - (1 - qq) ** 2) * dors); am = Math.max(am, Math.min(1, q / 0.3) * dors); }
+      const off = 0.0025 + hgt; curE = () => [body.N[i*3], body.N[i*3+1], body.N[i*3+2]]; map2[i] = V2(p[0] + body.N[i*3] * off, p[1] + body.N[i*3+1] * off, p[2] + body.N[i*3+2] * off, 1 - 0.08 * am, 0.4 * am, finT(i), Array.from(body.J.slice(i*4, i*4+4)), Array.from(body.W.slice(i*4, i*4+4))); }
     for (let t = 0; t < body.I.length; t += 3) { const a = map2[body.I[t]], b2 = map2[body.I[t+1]], c = map2[body.I[t+2]]; if (a >= 0 && b2 >= 0 && c >= 0) m.t(a, b2, c); }
-    // wrist cuff: forearm cross-section round the arm axis (x), 1.2-6.2 cm up from the wrist joint, over sleeve + glove
-    const K = 32; const prof = (x0) => { const pts = []; for (let i = 0; i < BN; i++) { if (body.P[i*3] * sg <= 0 || Math.abs(body.P[i*3] - x0) > 0.007) continue; let fa = 0, h = 0; for (let k = 0; k < 4; k++) { const j = body.J[i*4+k]; if (faJ.get(j) === sg) fa += body.W[i*4+k]; if (hJ.get(j) === sg) h += body.W[i*4+k]; } if (fa + h < 0.5) continue; pts.push([body.P[i*3+1], body.P[i*3+2]]); } return profile(pts, wr.y, wr.z, K); };
-    const xs = [-0.062, -0.058, -0.04, -0.016, -0.012].map((a) => wr.x + sg * a), Rs = xs.map((x) => prof(x)); const rd = [0.0028, 0.0048, 0.0052, 0.0048, 0.0028];
+    // wrist cuff with an integral raised velcro strap over the back of the wrist (no separate strip, so nothing can poke through it)
+    const K = 36; const prof = (x0) => { const pts = []; for (let i = 0; i < BN; i++) { if (body.P[i*3] * sg <= 0 || Math.abs(body.P[i*3] - x0) > 0.007) continue; let fa = 0, h = 0; for (let k = 0; k < 4; k++) { const j = body.J[i*4+k]; if (faJ.get(j) === sg) fa += body.W[i*4+k]; if (hJ.get(j) === sg) h += body.W[i*4+k]; } if (fa + h < 0.5) continue; pts.push([body.P[i*3+1], body.P[i*3+2]]); } return profile(pts, wr.y, wr.z, K); };
+    const al = [-0.064, -0.06, -0.052, -0.022, -0.013, -0.009]; const xs = al.map((a) => wr.x + sg * a), Rs0 = xs.map((x) => prof(x)); const Rs = Rs0.map((R, r) => R.map((v, k) => Math.max(v, (Rs0[r - 1] || R)[k], (Rs0[r + 1] || R)[k])));
+    const rd = [0.0016, 0.0032, 0.0037, 0.0037, 0.0032, 0.0016];
     const near = (x, y, z) => { const bi = nearest(x, y, z, (j) => { let s2 = 0; for (let k = 0; k < 4; k++) { const jj = body.J[j*4+k]; if (faJ.get(jj) === sg || hJ.get(jj) === sg) s2 += body.W[j*4+k]; } return s2 > 0.5; }); return [Array.from(body.J.slice(bi*4, bi*4+4)), Array.from(body.W.slice(bi*4, bi*4+4))]; };
-    curE = (x, y, z) => [0, y - wr.y, z - wr.z]; const ring = []; xs.forEach((x, r) => { const a = []; for (let k = 0; k < K; k++) { const th = ang(k, K); const R = Rs[r][k] + rd[r]; const y = wr.y + Math.cos(th) * R, z = wr.z + Math.sin(th) * R; const [J4, W4] = near(x, y, z); a.push(V2(x, y, z, 0.9, 0.5, 0, J4, W4)); } ring.push(a); });
+    const tabK = (k) => { const u = k / K; const a = Math.min(1, Math.max(0, (u + 0.04) / 0.04)) * Math.min(1, Math.max(0, (0.34 - u) / 0.04)); const u2 = u - 1; const b2 = Math.min(1, Math.max(0, (u2 + 0.04) / 0.04)) * Math.min(1, Math.max(0, (0.34 - u2) / 0.04)); return Math.max(a, b2); };
+    curE = (x, y, z) => [0, y - wr.y, z - wr.z]; const ring = []; xs.forEach((x, r) => { const a = []; for (let k = 0; k < K; k++) { const th = ang(k, K); const tm = (r >= 1 && r <= 4) ? tabK(k) * (r === 1 || r === 4 ? 0.6 : 1) : 0; const R = Rs[r][k] + rd[r] + 0.0018 * tm; const y = wr.y + Math.cos(th) * R, z = wr.z + Math.sin(th) * R; const [J4, W4] = near(x, y, z); a.push(V2(x, y, z, 0.9, 0.5, tm, J4, W4)); } ring.push(a); });
     for (let r = 0; r < ring.length - 1; r++) for (let k = 0; k < K; k++) { const k2 = (k + 1) % K; if (sg > 0) m.q(ring[r][k], ring[r][k2], ring[r + 1][k2], ring[r + 1][k]); else m.q(ring[r][k], ring[r + 1][k], ring[r + 1][k2], ring[r][k2]); }
-    // velcro strap tab over the back of the wrist, ending in a pull loop on the thumb side
-    { const k0 = 0, k1 = Math.round(K * 0.3); const tx = [-0.054, -0.02].map((a) => wr.x + sg * a); const T = [];
-      for (const [ri, x] of tx.entries()) { const a = []; for (let k = k0 - 3; k <= k1; k++) { const kk = (k + K) % K, th = ang(kk, K); const R = Math.max(Rs[1][kk], Rs[2][kk], Rs[3][kk]) + 0.0068; const y = wr.y + Math.cos(th) * R, z = wr.z + Math.sin(th) * R; const [J4, W4] = near(x, y, z); a.push(V2(x, y, z, 0.7, 0.5, 0.5, J4, W4)); } T.push(a); }
-      for (let k = 0; k < T[0].length - 1; k++) { if (sg > 0) m.q(T[0][k], T[0][k + 1], T[1][k + 1], T[1][k]); else m.q(T[0][k], T[1][k], T[1][k + 1], T[0][k + 1]); } }
-    // armour: half-ellipsoid domes sitting on the glove's back surface
-    const top = (x, z, r) => { let best = -9; for (let i = 0; i < BN; i++) { if (Math.abs(body.P[i*3] - x) < r && Math.abs(body.P[i*3+2] - z) < r && body.P[i*3+1] > best && body.N[i*3+1] > 0.2) best = body.P[i*3+1]; } return best; };
-    const dome = (c, rx, rz, ry, bone, sh) => { curE = (x, y, z) => [x - c.x, y - c.y + 0.002, z - c.z]; const NU = 10, NV = 4, ids = []; const bi = oIdx[bone]; const J4 = [bi, 0, 0, 0], W4 = [1, 0, 0, 0];
-      for (let v = 0; v <= NV; v++) { const ph = (v / NV) * Math.PI / 2; const row = []; for (let k = 0; k < NU; k++) { const th = ang(k, NU); const rr = Math.cos(ph); const yb = v === 0 ? -0.0015 : 0; row.push(V2(c.x + Math.cos(th) * rx * rr, c.y + Math.sin(ph) * ry + yb, c.z + Math.sin(th) * rz * rr, sh, 1, 0, J4, W4)); } ids.push(row); }
-      const tp = V2(c.x, c.y + ry, c.z, sh, 1, 0, J4, W4); for (let v = 0; v < NV; v++) for (let k = 0; k < NU; k++) { const k2 = (k + 1) % NU; m.q(ids[v][k], ids[v + 1][k], ids[v + 1][k2], ids[v][k2]); } for (let k = 0; k < NU; k++) m.t(ids[NV][k], tp, ids[NV][(k + 1) % NU]); };
-    for (const f of ['index', 'middle', 'ring', 'pinky']) { const p1 = P(OB.M['DEF-f_' + f + '.01.' + S2]), p2 = P(OB.M['DEF-f_' + f + '.02.' + S2]);
-      const kx = p1.x - sg * 0.006; const ky = top(kx, p1.z, 0.007); dome(new THREE.Vector3(kx, ky + 0.0022, p1.z), 0.0105, 0.0122, 0.0058, 'DEF-hand.' + S2, 0.85);
-      const mx = (p1.x + p2.x) / 2; const my = top(mx, p1.z, 0.006); dome(new THREE.Vector3(mx, my + 0.0022, p1.z), 0.0085, 0.0075, 0.0032, 'DEF-f_' + f + '.01.' + S2, 0.8); }
-    { const bx = wr.x + sg * 0.055, bz = wr.z - 0.002; dome(new THREE.Vector3(bx, top(bx, bz, 0.012) + 0.0018, bz), 0.017, 0.022, 0.0032, 'DEF-hand.' + S2, 0.95); }
   }
   { let fl = 0; for (let t = 0; t < m.idx.length; t += 3) { const [a, b2, c] = [m.idx[t], m.idx[t+1], m.idx[t+2]]; const e1 = [0, 1, 2].map((k) => m.pos[b2*3+k] - m.pos[a*3+k]), e2 = [0, 1, 2].map((k) => m.pos[c*3+k] - m.pos[a*3+k]); const cr = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]]; let d = 0; for (const q of [a, b2, c]) d += cr[0]*vE[q][0] + cr[1]*vE[q][1] + cr[2]*vE[q][2]; if (d < 0) { m.idx[t+1] = c; m.idx[t+2] = b2; fl++; } } console.log('glove tris flipped', fl, '/', m.idx.length / 3); }
-  const n = m.pos.length / 3; const g = finish(m, 'Gloves'); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { g.J[i*4+k] = vJ[i][k]; g.W[i*4+k] = vW[i][k]; } g.keepC = true; extra.push(g); }
+  const n = m.pos.length / 3; const g = finish(m, 'Gloves', () => true); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { g.J[i*4+k] = vJ[i][k]; g.W[i*4+k] = vW[i][k]; } extra.push(g); }
+{ // remove the body's hand/wrist triangles that the glove shell replaces
+  const keep = []; let cut = 0; for (let t = 0; t < body.I.length; t += 3) { if (__gloveSel[body.I[t]] && __gloveSel[body.I[t+1]] && __gloveSel[body.I[t+2]]) { cut++; continue; } keep.push(body.I[t], body.I[t+1], body.I[t+2]); } body.I = new Uint16Array(keep); console.log('body tris cut under gloves', cut); }
+{ // merge: Cuff into Body (uv -1 marks it), Boots + Belt + Gloves into one 'Kit' mesh (_PART 0 boots, .5 belt, 1 glove) -> 5 skinned draws
+  const cat = (list, name) => { const nv = list.reduce((s, p) => s + p.P.length / 3, 0); const o = { name, P: new Float32Array(nv * 3), N: new Float32Array(nv * 3), C: new Float32Array(nv * 3), J: new Uint8Array(nv * 4), W: new Float32Array(nv * 4), PART: new Float32Array(nv), UV: null }; const I = []; let off = 0;
+    for (const p of list) { const n = p.P.length / 3; o.P.set(p.P, off * 3); o.N.set(p.N, off * 3); if (p.C) o.C.set(p.C, off * 3); o.J.set(p.J, off * 4); o.W.set(p.W, off * 4); o.PART.fill(p.name === 'Gloves' ? 1 : p.name === 'Belt' ? 0.5 : 0, off, off + n); for (const i of p.I) I.push(i + off); off += n; }
+    o.I = nv > 65535 ? new Uint32Array(I) : new Uint16Array(I); return o; };
+  const get = (n) => extra.find((e) => e.name === n); const kit = cat([get('Boots'), get('Belt'), get('Gloves')], 'Kit');
+  const cuff = get('Cuff'); const n0 = body.P.length / 3, nc = cuff.P.length / 3; const grow = (a, b2, k) => { const o = new a.constructor(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; };
+  body.P = grow(body.P, cuff.P); body.N = grow(body.N, cuff.N); body.J = grow(body.J, cuff.J); body.W = grow(body.W, cuff.W); body.UV = grow(body.UV, new Float32Array(nc * 2).fill(-1)); body.I = new Uint16Array([...body.I, ...Array.from(cuff.I, (i) => i + n0)]);
+  extra.length = 0; extra.push(kit); }
 console.log(extra.map((e) => e.name + ' v' + e.P.length / 3 + ' t' + e.I.length / 3).join(', '));
 parts.push(...extra);
 
@@ -236,10 +247,11 @@ mats.eyes = old.createMaterial('M_Eyes').setBaseColorTexture(eyeTex).setRoughnes
 mats.hair = old.createMaterial('M_Hair').setBaseColorTexture(await texFrom('T_Hair_1_BaseColor.png', 512, 'jpg')).setRoughnessFactor(0.85).setMetallicFactor(0).setBaseColorFactor([0.16, 0.12, 0.09, 1]);
 mats.boots = old.createMaterial('M_Boots').setRoughnessFactor(0.75).setMetallicFactor(0).setDoubleSided(true); mats.belt = old.createMaterial('M_Belt').setRoughnessFactor(0.85).setMetallicFactor(0); mats.cuff = old.createMaterial('M_Cuff').setRoughnessFactor(0.9).setMetallicFactor(0);
 mats.gloves = old.createMaterial('M_Gloves').setRoughnessFactor(0.8).setMetallicFactor(0).setDoubleSided(true);
-const nameOf = { SuperHero_Male: 'Body', Eyes: 'Eyes', Eyebrows: 'Brows', Boots: 'Boots', Belt: 'Belt', Cuff: 'Cuff', Gloves: 'Gloves' };
-for (const p of parts) { const nm = nameOf[p.name] || 'Hair'; const mat = nm === 'Body' ? mats.body : nm === 'Eyes' ? mats.eyes : nm === 'Boots' ? mats.boots : nm === 'Belt' ? mats.belt : nm === 'Cuff' ? mats.cuff : nm === 'Gloves' ? mats.gloves : mats.hair;
+mats.kit = old.createMaterial('M_Kit').setRoughnessFactor(0.8).setMetallicFactor(0).setDoubleSided(true);
+const nameOf = { SuperHero_Male: 'Body', Eyes: 'Eyes', Eyebrows: 'Brows', Kit: 'Kit' };
+for (const p of parts) { const nm = nameOf[p.name] || 'Hair'; const mat = nm === 'Body' ? mats.body : nm === 'Eyes' ? mats.eyes : nm === 'Boots' ? mats.boots : nm === 'Belt' ? mats.belt : nm === 'Cuff' ? mats.cuff : nm === 'Gloves' ? mats.gloves : nm === 'Kit' ? mats.kit : mats.hair;
   const acc = (arr, type) => old.createAccessor().setArray(arr).setType(type).setBuffer(buf);
   const prim = old.createPrimitive().setAttribute('POSITION', acc(p.P, 'VEC3')).setAttribute('NORMAL', acc(p.N, 'VEC3')).setAttribute('JOINTS_0', acc(p.J, 'VEC4')).setAttribute('WEIGHTS_0', acc(p.W, 'VEC4')).setIndices(acc(p.I.length > 65535 ? new Uint32Array(p.I) : new Uint16Array(p.I), 'SCALAR')).setMaterial(mat);
-  if (p.UV) prim.setAttribute('TEXCOORD_0', acc(p.UV, 'VEC2')); if (p.C && nm !== 'Cuff') prim.setAttribute('COLOR_0', acc(new Uint8Array(Array.from(p.C, (x) => Math.round(Math.min(1, x) * 255))), 'VEC3').setNormalized(true));
+  if (p.UV) prim.setAttribute('TEXCOORD_0', acc(p.UV, 'VEC2')); if (p.PART) prim.setAttribute('_PART', acc(new Uint8Array(Array.from(p.PART, (x) => Math.round(x * 255))), 'SCALAR').setNormalized(true)); if (p.C && nm !== 'Cuff') prim.setAttribute('COLOR_0', acc(new Uint8Array(Array.from(p.C, (x) => Math.round(Math.min(1, x) * 255))), 'VEC3').setNormalized(true));
   const mesh = old.createMesh(nm).addPrimitive(prim); const node = old.createNode(nm).setMesh(mesh).setSkin(oskin); if (par) par.addChild(node); else scene.addChild(node); }
 await io.write(OUT, old); console.log('wrote', OUT, fs.statSync(OUT).size);
