@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, pbr, model, addBox } from './state.js';
 import { Door } from './doors.js';
 import { AU } from './audio.js';
+import { buildPoliceSUV, drivePoliceLights } from './vehicles.js';
 const S = () => G.scene;
 function canvasTex(w, h, draw, rep = [1, 1], srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 export function box(w, h, d, mat, x, y, z, { solid = true, col = true, ry = 0, cast = false, parent = null } = {}) {
@@ -70,7 +71,7 @@ export function buildMap(q) {
   for (const [x, z] of [[-6, 16], [6, 16]]) box(0.5, 4.9, 0.5, pbr('rough_concrete', { rx: 0.5, ry: 2, color: 0x9a9690 }), x, 2.45, z);
   for (const x of [-3, 3]) { box(1.4, 0.2, 3.6, pbr('rough_concrete', { rx: 1, ry: 2 }), x, 0.1, 16); const pm = pbr('painted_metal_shutter', { rx: 1, ry: 1.5, color: 0xb8bcc0, metal: 0.4 }); box(0.9, 1.8, 0.6, pm, x, 1.1, 15.3); box(0.9, 1.8, 0.6, pm, x, 1.1, 16.7); for (const z of [15.3, 16.7]) for (const s of [-1, 1]) { const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), new THREE.MeshBasicMaterial({ color: 0x3a6a4a })); scr.position.set(x, 1.5, z + s * 0.305); if (s < 0) scr.rotation.y = Math.PI; scene.add(scr); } }
   // police cruiser
-  buildCruiser(5.2, 20.5, low);
+  buildCruiser(5.2, 18.3, low); // moved back 2.2 m so the wider BearCat clears it during the intro drive-in
   // dumpster + alley
   box(1.8, 1.4, 1.1, pbr('rusty_painted_metal', { rx: 1.5, ry: 1, color: 0x2f4a36, metal: 0.5 }), -13.5, 0.7, -10);
   model('trashbag', { h: 0.6, x: -12.6, z: -8.6, ry: 1 }); model('trashbag', { h: 0.5, x: -13, z: -8.1, ry: 2.4 }); model('metal_trash_can', { h: 0.9, x: -11, z: -4 });
@@ -152,7 +153,7 @@ export function buildMap(q) {
   plight(0x7fe0c0, 0.7, 3.5, -7.3, 1.1, -12.2, 0.4, 1.4);
   plight(0xe0e8ff, low ? 9 : 8, 16, 0, 4.6, 16, 0.35, 9);
   plight(0xff9a50, 2, 8, -12, 3.2, -6, 0, 3);
-  G.police = [plight(0xff1020, 0, 22, 5.2, 1.9, 20.0)]; if (!low) G.police.push(plight(0x1040ff, 0, 22, 5.2, 1.9, 20.6));
+  G.police = [plight(0xff1020, 0, 22, 5.2, 2.3, 17.8)]; if (!low) G.police.push(plight(0x1040ff, 0, 22, 5.2, 2.3, 18.8)); drivePoliceLights(G.police); G.police.forEach((l) => { l.position.y = 2.3; });
   // ambient sound emitters
   G.soundSpots = [['buzz', [-4, 2.8, -0.5], 0.12], ['buzz', [3, 2.8, 2.5], 0.1], ['fs_pipe', [6.7, 2, -11.3], 0.25]];
   G.humSpots = [[[9.4, 1, -0.5], 60, 0.05], [[6.7, 2.2, -13], 50, 0.06]];
@@ -201,11 +202,7 @@ function rack(x, zc, axis, len, low) {
 function mopBucket(x, z) { const y = new THREE.MeshStandardMaterial({ color: 0xd8b020, roughness: 0.55 }); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.35, 16), y); b.position.set(x, 0.25, z); G.scene.add(b); const w = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0x2a3020, roughness: 0.1 })); w.position.set(x, 0.39, z); G.scene.add(w);
   const h = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 6), new THREE.MeshStandardMaterial({ color: 0x9a8a70 })); h.position.set(x + 0.1, 0.9, z + 0.05); h.rotation.z = -0.25; G.scene.add(h); addBox(x - 0.25, z - 0.25, x + 0.25, z + 0.25, 0.5); }
 function buildCruiser(x, z, low) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = 0.35; G.scene.add(g);
-  const black = new THREE.MeshStandardMaterial({ color: 0x0c0d0e, metalness: 0.6, roughness: 0.25, envMapIntensity: 0.9 }); const white = new THREE.MeshStandardMaterial({ color: 0xd8dade, metalness: 0.5, roughness: 0.3, envMapIntensity: 0.9 }); const glassM = new THREE.MeshStandardMaterial({ color: 0x050607, metalness: 0.9, roughness: 0.05, envMapIntensity: 1.2 });
-  const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = false; o.receiveShadow = true; g.add(o); return o; };
-  add(new THREE.BoxGeometry(1.9, 0.55, 4.9), black, 0, 0.62, 0); add(new THREE.BoxGeometry(1.92, 0.4, 2.0), white, 0, 0.75, 0.1); add(new THREE.BoxGeometry(1.6, 0.5, 2.3), glassM, 0, 1.15, 0.2); add(new THREE.BoxGeometry(1.55, 0.06, 1.8), black, 0, 1.42, 0.25);
-  const tire = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.9 }); for (const sx of [-0.88, 0.88]) for (const sz of [-1.5, 1.55]) { const w = add(new THREE.CylinderGeometry(0.34, 0.34, 0.25, 18), tire, sx, 0.34, sz); w.rotation.z = Math.PI / 2; }
-  const red = new THREE.MeshBasicMaterial({ color: 0x300000, toneMapped: false }), blue = new THREE.MeshBasicMaterial({ color: 0x000030, toneMapped: false }); add(new THREE.BoxGeometry(0.6, 0.1, 0.25), red, -0.35, 1.5, 0.3); add(new THREE.BoxGeometry(0.6, 0.1, 0.25), blue, 0.35, 1.5, 0.3);
-  G.lightbar = { red, blue }; addBox(x - 1.4, z - 2.6, x + 1.4, z + 2.6, 1.4);
+  const g = buildPoliceSUV(G.scene, { low }); g.position.set(x, 0, z); g.rotation.y = 0.35;
+  G.lightbar = { red: g.userData.mats.lr, blue: g.userData.mats.lb };
+  G.cruiser = g; addBox(x - 1.5, z - 2.7, x + 1.5, z + 2.7, 1.8);
 }
