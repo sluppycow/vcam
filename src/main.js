@@ -463,7 +463,7 @@ function struggle(dt) {
   const mb = $('bMash'); if (mb) mb.classList.toggle('hit', n > 0);
   // camera locked on the attacker, jolting with the struggle
   if (S.age === undefined) { S.age = 0; S.y0 = P.yaw; S.p0 = P.pitch; } S.age += dt;
-  const face = r.B && r.B.head ? r.B.head.getWorldPosition(new THREE.Vector3()) : r.headPos(); if (r.B && r.B.head) face.y -= 0.03;
+  const face = r.B && r.B.head ? r.B.head.getWorldPosition(new THREE.Vector3()) : r.headPos(); if (r.B && r.B.head) face.y -= (window.__faceDrop === undefined ? 0.09 : window.__faceDrop);
   const to = face.sub(camera.position); const ty = Math.atan2(-to.x, -to.z), tp = Math.atan2(to.y, Math.hypot(to.x, to.z));
   let dy = ty - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   if (S.age < 0.25) { // smooth blend from where you were looking onto his face within ~0.25 s
@@ -472,7 +472,7 @@ function struggle(dt) {
   } else { P.yaw += dy * Math.min(1, dt * 10); P.pitch += (tp - P.pitch) * Math.min(1, dt * 10); }
   G.shake = Math.max(G.shake, 0.3 + Math.min(0.9, S.mashVis * 0.3)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
   P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis * 1.5); P.yaw += Math.sin(G.time * 23) * 0.003 * S.mashVis;
-  if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? 11 : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
+  if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? (window.__fl === undefined ? 4 : window.__fl) : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
   G.vmScene.visible = false; // gun is trapped between you: hands are fighting the knife arm
   // sounds: scuffle, the robber's strained yelling, your own panicked grunts/breathing
   if (n) { AU.play('fd_barge1', { vol: 0.35, rate: 1.2 + Math.random() * 0.5 }); if (Math.random() < 0.45) AU.effort('player'); }

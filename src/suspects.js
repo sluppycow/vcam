@@ -98,7 +98,10 @@ function buildRobberMask(model) {
   const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
   const L = hp.map((p) => { const d = p.clone().sub(c); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
   let nose = null; for (const i of sel) { const [x, y, z] = L[i]; if (Math.abs(x) < 0.02 && y > -0.04 && y < 0.1 && (!nose || z > nose[2])) nose = [x, y, z]; }
-  const eyeY = nose ? nose[1] - 0.012 : 0.03; // eye line sits just above the nose tip
+  let browY = null, browX = 0.05; { // the eyebrow mesh marks where the eyes really are: take the eye line from its posed vertices
+    let bm = null; model.traverse((m) => { if (m.isSkinnedMesh && /eyebrow/i.test(m.name)) bm = m; });
+    if (bm) { const bp = bm.geometry.attributes.position; let sy = 0, mn = 9, mx = -9, k = 0; for (let i = 0; i < bp.count; i++) { bm.getVertexPosition(i, v); v.applyMatrix4(bm.matrixWorld).applyMatrix4(headInv); const d = v.clone().sub(c); const lx = d.dot(right), ly = d.dot(up); sy += ly; mn = Math.min(mn, ly); mx = Math.max(mx, ly); k++; browX = Math.max(browX, Math.abs(lx)); } if (k) browY = sy / k; void mn; void mx; } }
+  const eyeY = browY !== null ? browY - 0.016 : (nose ? nose[1] - 0.004 : 0.036); // eye line sits just above the nose tip
   const inR = (i) => w[i] > 0.25 && aw[i] < 0.3 && L[i][1] > -0.19 && Math.hypot(L[i][0], L[i][2]) < 0.15;
   const idx = g.index; const tris = []; const cnt = idx ? idx.count : n; const gi = (t) => idx ? idx.getX(t) : t;
   for (let t = 0; t < cnt; t += 3) { const a = gi(t), b = gi(t + 1), d = gi(t + 2); if (inR(a) && inR(b) && inR(d)) tris.push(a, b, d); }
@@ -109,19 +112,20 @@ function buildRobberMask(model) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   geo.setAttribute('aHL', new THREE.Float32BufferAttribute(hl, 3)); geo.setIndex(out);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.96, metalness: 0 });
+  const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.04, 0.04, 0.042, THREE.LinearSRGBColorSpace) }); // black matte knit: Lambert has no specular, so a near-black albedo stays near black under the bright store lights
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uEyeY = { value: eyeY };
     sh.vertexShader = 'attribute vec3 aHL; varying vec3 vHL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHL = aHL;');
     sh.fragmentShader = 'uniform float uEyeY; varying vec3 vHL;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      { float ex = vHL.x / 0.064, ey = (vHL.y - uEyeY) / 0.021; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
-      float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.92 + 0.08 * knit;`);
+      { float ex = vHL.x / 0.068, ey = (vHL.y - uEyeY) / 0.0235; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
+      float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.85 + 0.15 * knit;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      { float kx = vHL.x * 1250.0 + vHL.z * 220.0, ky = vHL.y * 1050.0; normal = normalize(normal + 0.22 * vec3(sin(kx) * cos(ky * 0.5), cos(ky) * sin(kx * 0.5), 0.0)); }`);
   };
   mat.customProgramCacheKey = () => 'robberMask';
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(body.skeleton, body.bindMatrix); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'robberMask';
   model.traverse((m) => { if (m.isMesh && /short\d*$/.test(m.name)) m.visible = false; }); // hair stays under the balaclava
   body.parent.add(mesh);
-  mesh.userData.info = { eyeY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
+  mesh.userData.info = { eyeY, browY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
   return mesh;
 }
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
@@ -204,13 +208,16 @@ export class Robber extends Person {
     this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
     const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd();
     const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
-    const t = G.time; const mv = Math.min(1, S.mashVis || 0); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
+    const t = G.time; const mv = Math.min(1, S.mashVis || 0);
+    // chest-to-chest: a slight twist (right shoulder forward) and lean in, then slide him so his head is ~0.45 m from the lens
+    this.root.rotation.y = this.yaw + (this.gTwist === undefined ? 0.3 : this.gTwist); this.root.updateMatrixWorld(true); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
     // stand him upright and a bit taller in the grab so his face is near eye level and faces the camera
-    { const s1 = this.model.getObjectByName('spine_01'); if (s1 && B.spine_02) aimBone(s1, B.spine_02, V().set(0, 1, 0).addScaledVector(f, -0.05), 0.85);
-      if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, -0.05), 0.85);
-      if (B.spine_03 && B.neck_01) aimBone(B.spine_03, B.neck_01, V().set(0, 1, 0).addScaledVector(f, -0.08), 0.85);
+    { const s1 = this.model.getObjectByName('spine_01'); if (s1 && B.spine_02) aimBone(s1, B.spine_02, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
+      if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
+      if (B.spine_03 && B.neck_01) aimBone(B.spine_03, B.neck_01, V().set(0, 1, 0).addScaledVector(f, 0.04), 0.85);
       if (B.neck_01 && B.head) aimBone(B.neck_01, B.head, V().set(0, 1, 0).addScaledVector(f, 0.0), 0.9);
       if (B.pelvis) { const pel = B.pelvis; const wp = pel.getWorldPosition(V()); if (wp.y < 0.98) { wp.y += (0.98 - wp.y) * 0.9; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true); } } }
+    { const hd = B.head.getWorldPosition(V()); const dv = hd.sub(cp).setY(0); const dist = dv.length(); if (dist > 1e-3) { this.root.position.addScaledVector(dv.normalize(), (this.gDist || 0.45) - dist); this.root.updateMatrixWorld(true); } }
     // his gun is not in his hand any more: hide it while he holds the knife
     if (this.gun) this.gun.visible = false;
     // knife is attached to the right hand bone: the handle runs through the closed fist, the guard sits just past the
@@ -218,7 +225,9 @@ export class Robber extends Person {
     { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
       const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
       const jit = 0.004 * (1 + ms0);
-      const handT = cp.clone().addScaledVector(cf, 0.315 - push + Math.sin(t * 23) * jit).addScaledVector(cr, 0.0 + Math.sin(t * 17) * jit).addScaledVector(cu, -0.21 + wob + Math.cos(t * 19) * jit);
+      const fd = (this.gFd || 0.33) - push + Math.sin(t * 23) * jit; const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
+      const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * (this.gNx === undefined ? 0.26 : this.gNx) + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (this.gNy === undefined ? -0.16 : this.gNy) + wob + Math.cos(t * 19) * jit);
+      if (this.gPalmOff) handT.sub(this.gPalmOff); // the target is for the middle of the fist, not the wrist bone
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
       void rr;
@@ -232,7 +241,7 @@ export class Robber extends Person {
       { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
         const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
         const ax0 = ix0.sub(pk0).normalize();
-        const want = cp.clone().sub(hw); want.normalize().addScaledVector(cu, 0.02 * fight).normalize(); // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
+        const th = this.gObl === undefined ? 0.75 : this.gObl; const want = cf.clone().multiplyScalar(-Math.cos(th)).addScaledVector(cr, -Math.sin(th)).addScaledVector(cu, 0.10).normalize(); void fight; // oblique: blade comes back toward the lens but ~35-40 deg off the view axis so the whole blade reads and the tip is nearest the viewer // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
         const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
         const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
         H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
@@ -240,7 +249,7 @@ export class Robber extends Person {
       hw = H.getWorldPosition(new THREE.Vector3()); ix = bn('index_01_r').getWorldPosition(new THREE.Vector3()); pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()); md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
       const ax = ix.clone().sub(pk).normalize();
       // palm centre: between wrist and knuckles
-      const palmC = hw.clone().lerp(md, 0.62);
+      const palmC = hw.clone().lerp(md, 0.62); { const po = palmC.clone().sub(hw); this.gPalmOff = this.gPalmOff ? this.gPalmOff.lerp(po, 0.5) : po; }
       // aim the blade from the fist toward the face, but keep it coming out along the fist axis: use the fist axis,
       // flipped so the blade points toward the camera side
       const toCam = cp.clone().sub(palmC).normalize();

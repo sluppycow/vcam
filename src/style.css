@@ -93,4 +93,5 @@ body.touch #struggle{left:2%;bottom:27%;width:auto;max-width:300px}
 body.struggling #wpn{opacity:0}
 
 /* knife grab: only the MASH button and the prompt stay on screen */
+body.struggling #cross{display:none}
 body.touch.struggling #touch > *:not(#bMash){display:none!important}
