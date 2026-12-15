@@ -71,12 +71,63 @@ export class Person {
   baseUpdate(dt) { this.mixer.update(dt); this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; this.root.updateMatrixWorld(true); }
 }
 
+
+// fitted knit balaclava for robbers: a skinned shell grown ~3.5 mm off the head/neck skin of the body mesh itself,
+// so it follows the skull, face, jaw and neck exactly and moves with the head bone. One eye opening; the bottom edge
+// runs down the neck so it tucks into the collar. Replaces the old free sphere that hung below the chin.
+function buildRobberMask(model) {
+  let body = null; model.traverse((m) => { if (m.isSkinnedMesh && /body$/.test(m.name)) body = m; }); if (!body) return null;
+  model.updateMatrixWorld(true);
+  const g = body.geometry, P = g.attributes.position, Nn = g.attributes.normal, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = P.count;
+  const bones = body.skeleton.bones, hi = bones.findIndex((b) => b.name === 'head'); if (hi < 0) return null;
+  const isHN = (b) => /^(head|neck_01)$/.test(bones[b].name), isArm = (b) => /clavicle|arm|hand|index|middle|ring|pinky|thumb/.test(bones[b].name);
+  const w = new Float32Array(n), aw = new Float32Array(n);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const b = SI.getComponent(i, k), x = SW.getComponent(i, k); if (isHN(b)) w[i] += x; if (isArm(b)) aw[i] += x; }
+  // posed vertex positions -> head bone space
+  const hp = [], v = new THREE.Vector3(), tmp = new THREE.Matrix4(), acc = new THREE.Vector3();
+  const headInv = new THREE.Matrix4().copy(bones[hi].matrixWorld).invert();
+  for (let i = 0; i < n; i++) { acc.set(0, 0, 0); for (let k = 0; k < 4; k++) { const wt = SW.getComponent(i, k); if (!wt) continue; const b = SI.getComponent(i, k); tmp.multiplyMatrices(bones[b].matrixWorld, body.skeleton.boneInverses[b]); v.fromBufferAttribute(P, i).applyMatrix4(body.bindMatrix).applyMatrix4(tmp); acc.addScaledVector(v, wt); } acc.applyMatrix4(body.bindMatrixInverse); hp.push(acc.clone().applyMatrix4(headInv)); }
+  const hq = bones[hi].getWorldQuaternion(new THREE.Quaternion()).invert();
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hq);
+  const sel = []; for (let i = 0; i < n; i++) if (w[i] > 0.3 && aw[i] < 0.3) sel.push(i);
+  const c = new THREE.Vector3(); for (const i of sel) c.add(hp[i]); c.multiplyScalar(1 / Math.max(1, sel.length));
+  // face direction: horizontal head axis along which the nose reaches farthest from the head centre
+  const cand = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0)];
+  let best = null; for (const a of cand) { if (Math.abs(a.dot(up)) > 0.5) continue; let mx = -9; for (const i of sel) { const d = hp[i].clone().sub(c); if (Math.abs(d.dot(up)) < 0.06) mx = Math.max(mx, d.dot(a)); } if (!best || mx > best.mx) best = { a, mx }; }
+  const fwd = best.a.clone(); const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+  const L = hp.map((p) => { const d = p.clone().sub(c); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
+  let nose = null; for (const i of sel) { const [x, y, z] = L[i]; if (Math.abs(x) < 0.02 && y > -0.04 && y < 0.1 && (!nose || z > nose[2])) nose = [x, y, z]; }
+  const eyeY = nose ? nose[1] + 0.024 : 0.05;
+  const inR = (i) => w[i] > 0.25 && aw[i] < 0.3 && L[i][1] > -0.19 && Math.hypot(L[i][0], L[i][2]) < 0.15;
+  const idx = g.index; const tris = []; const cnt = idx ? idx.count : n; const gi = (t) => idx ? idx.getX(t) : t;
+  for (let t = 0; t < cnt; t += 3) { const a = gi(t), b = gi(t + 1), d = gi(t + 2); if (inR(a) && inR(b) && inR(d)) tris.push(a, b, d); }
+  const used = new Map(), pos = [], nrm = [], si = [], sw = [], hl = [], out = [];
+  const OFF = 0.0036;
+  for (const i of tris) { let m = used.get(i); if (m === undefined) { m = pos.length / 3; used.set(i, m); const nn = new THREE.Vector3().fromBufferAttribute(Nn, i).normalize(); pos.push(P.getX(i) + nn.x * OFF, P.getY(i) + nn.y * OFF, P.getZ(i) + nn.z * OFF); nrm.push(nn.x, nn.y, nn.z); for (let k = 0; k < 4; k++) { si.push(SI.getComponent(i, k)); sw.push(SW.getComponent(i, k)); } hl.push(...L[i]); } out.push(m); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  geo.setAttribute('aHL', new THREE.Float32BufferAttribute(hl, 3)); geo.setIndex(out);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.96, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uEyeY = { value: eyeY };
+    sh.vertexShader = 'attribute vec3 aHL; varying vec3 vHL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHL = aHL;');
+    sh.fragmentShader = 'uniform float uEyeY; varying vec3 vHL;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { float ex = vHL.x / 0.058, ey = (vHL.y - uEyeY) / 0.0175; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
+      float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.92 + 0.08 * knit;`);
+  };
+  mat.customProgramCacheKey = () => 'robberMask';
+  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(body.skeleton, body.bindMatrix); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'robberMask';
+  body.parent.add(mesh);
+  mesh.userData.info = { eyeY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
+  return mesh;
+}
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
     super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
     for (const o of this.meshes) { const n = o.material.name || ''; if (!/eye|teeth|lash|brow/i.test(n)) { o.material = o.material.clone(); o.material.color.setRGB(0.15 + Math.random() * 0.04, 0.15, 0.16); if (o.material.emissive) { o.material.emissive.setRGB(0, 0, 0); o.material.emissiveMap = null; } if (o.material.vertexColors) o.material.vertexColors = false; if (o.material.map) o.material.color.multiplyScalar(0.7); } }
-    const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); mask.scale.set(0.114, 0.165, 0.135); G.scene.add(mask); this.mask = mask; this.vest = robberVest(this);
+    const mask = buildRobberMask(this.model) || new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); this.mask = mask; this.fitMask = mask.name === 'robberMask'; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
     const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
   }
@@ -271,7 +322,7 @@ export class Robber extends Person {
     else if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }
     else if (!this.dead) { if (false) this.poseCuffed(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
     // mask & gun follow bones
-    if (this.B.head) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+    if (this.B.head && !this.fitMask) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
     if (this.vest && this.B.spine_03 && this.B.pelvis) { const sp = this.B.spine_03.getWorldPosition(V()); const up = V().subVectors(sp, this.B.pelvis.getWorldPosition(V())).normalize(); let f = this.fwd(); f = V().copy(f).addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); const rr = V().crossVectors(up, f).normalize(); this.vest.position.copy(sp).addScaledVector(up, -0.06).addScaledVector(f, 0.025); this.vest.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr, up, f)); }
     if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
     else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
