@@ -200,7 +200,8 @@ export class Robber extends Person {
     const curl = { index: [1.25, 1.55, 1.0], middle: [1.3, 1.6, 1.05], ring: [1.3, 1.6, 1.05], pinky: [1.3, 1.6, 1.05], thumb: [0.45, 0.6, 0.5] };
     for (const k in info) { const o = info[k]; o.b.quaternion.copy(o.rest); } // the source animation already holds a closed fist; keep it
     H.updateWorldMatrix(false, true); }
-  poseGrab(S) { const B = this.B; if (!B.upperarm_r) return; this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
+  poseGrab(S) { const B = this.B; if (!B.upperarm_r) return; for (const o of this.meshes) if (/gloves/.test(o.name) && !o.visible) o.visible = true; // worker glove mesh ships hidden; show it so the gloved fists read
+    this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
     const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd();
     const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
     const t = G.time; const mv = Math.min(1, S.mashVis || 0); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
