@@ -56,6 +56,11 @@ function gunFinish(m) {
   m.customProgramCacheKey = () => 'gunFinish1'; m.needsUpdate = true; GUN_MATS.push(m);
 }
 
+// gear: shotgun orange wood -> black synthetic furniture (same as the Customize preview). Wood texels, detected by hue, become dark moulded polymer with the same grain.
+const gearWoodTex = new WeakMap();
+function blackFurniture(tex) { if (!tex || !tex.image) return tex; if (gearWoodTex.has(tex)) return gearWoodTex.get(tex); const im = tex.image; const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const r = a[i], gg = a[i + 1], b = a[i + 2]; if (r > gg * 1.18 && gg > b * 1.1 && r > 40) { const l = 0.3 * r + 0.59 * gg + 0.11 * b; const v = 16 + l * 0.16; a[i] = v; a[i + 1] = v; a[i + 2] = v * 1.06; } }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.flipY = tex.flipY; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.anisotropy = 4; gearWoodTex.set(tex, t); return t; }
 export class Arsenal {
   constructor(loadout) {
     this.vs = G.vmScene; this.list = [loadout.primary, loadout.side].filter((k) => WEAPONS[k]); this.state = {}; this.idx = 0; this.cool = 0; this.reloadT = 0; this.ads = 0; this.kick = 0; this.lag = new THREE.Vector2(); this.flashT = 0; this.equipT = 0.4; this.shots = 0; this.hits = 0;
@@ -64,7 +69,7 @@ export class Arsenal {
     const gm = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.75, envMapIntensity: 0.7 });
     for (const k of this.list) { const d = WEAPONS[k]; this.state[k] = { ammo: d.mag, reserve: d.mag * 4 };
       const gr = new THREE.Group(); const src = A.models[d.model]; const c = src ? src.scene.clone(true) : new THREE.Group(); gr.add(c);
-      c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = o.material.clone(); gunFinish(o.material); o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); { let hit = null; c.traverse((o) => { if (o.isMesh && /_hit$/.test(o.name)) hit = o; }); if (hit) c.traverse((o) => { if (!o.isMesh) return; if (o === hit) o.material.visible = false; else o.userData.noHit = true; }); } /* *_hit = closed contact proxy: never drawn, the only mesh the hand-contact tools test */
+      c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = o.material.clone(); if (k === 'shotgun' && o.material.map) o.material.map = blackFurniture(o.material.map); gunFinish(o.material); o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 4; } }); { let hit = null; c.traverse((o) => { if (o.isMesh && /_hit$/.test(o.name)) hit = o; }); if (hit) c.traverse((o) => { if (!o.isMesh) return; if (o === hit) o.material.visible = false; else o.userData.noHit = true; }); } /* *_hit = closed contact proxy: never drawn, the only mesh the hand-contact tools test */
       c.rotation.set(...(d.rot || [0, 0, 0])); if (d.modelScale) { const b0 = visBox(gr), cx0 = (b0.min.x + b0.max.x) / 2; c.scale.set(...d.modelScale); const b1 = visBox(gr); c.position.x += cx0 - (b1.min.x + b1.max.x) / 2; } /* narrow about the gun centreline */ const bb = visBox(gr); const len = bb.max.z - bb.min.z, h = bb.max.y - bb.min.y; const U = gr.userData; U.bb = bb; U.c = c; const V = (a) => new THREE.Vector3(...a); const gsc = d.modelScale ? new THREE.Vector3(d.modelScale[2], d.modelScale[1], d.modelScale[0]) : new THREE.Vector3(1, 1, 1); const VS = (a) => V(a).multiply(gsc); // modelScale is in model axes (rot y 90: model z = gun x)
       let mg = null; c.traverse((o) => { if (!mg && /^magazine$|pistol_magazine|magazine_loaded$/i.test(o.name)) mg = o; }); if (mg) { if (d.magFix) mg.position.add(new THREE.Vector3(...d.magFix)); mg.userData.rest = mg.position.clone(); U.mag = mg; }
       const R = d.rig;

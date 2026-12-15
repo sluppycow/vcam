@@ -1,0 +1,26 @@
+perf A/B at 844x390, before (9778bc6, port 8858) and after (gear-fixes) run at the same time. Box load average ~29-38, so absolute ms are inflated; compare only within a pair.
+
+run 1:
+  before PERF customize {"avgMs":372.95,"maxMs":1089} {"avgMs":319.18,"maxMs":815.4}
+  before PERF game {"avgMs":1215.58,"maxMs":2364.8} {"avgMs":1082.47,"maxMs":1995.7} {"sceneTris":1196206,"skinnedTris":351432}
+  before PERF lookdown {"avgMs":524.58,"maxMs":1170.8}
+  before LOGS:
+  before 
+  after  PERF customize {"avgMs":396.2,"maxMs":1300.3} {"avgMs":334.43,"maxMs":1353.3}
+  after  PERF game {"avgMs":1304.04,"maxMs":2409.9} {"avgMs":1305.71,"maxMs":2061.3} {"sceneTris":1392484,"skinnedTris":424758}
+  after  PERF lookdown {"avgMs":435.01,"maxMs":3126.3}
+  after  LOGS:
+  after  
+run 3 (rerun):
+  before PERF customize {"avgMs":200.78,"maxMs":644.7} {"avgMs":256.83,"maxMs":759.8}
+  before PERF game {"avgMs":1616.33,"maxMs":2791.8} {"avgMs":1133.73,"maxMs":1997.7} {"sceneTris":1351500,"skinnedTris":386154}
+  before PERF lookdown {"avgMs":640.04,"maxMs":4489.3}
+  before LOGS:
+  before 
+  after  PERF customize {"avgMs":221.82,"maxMs":616.9} {"avgMs":263.45,"maxMs":939.7}
+  after  PERF game {"avgMs":1521.98,"maxMs":2202.8} {"avgMs":1077.68,"maxMs":2240.7} {"sceneTris":1249860,"skinnedTris":347750}
+  after  PERF lookdown {"avgMs":632.09,"maxMs":3142.6}
+  after  LOGS:
+  after  
+
+Triangle counts vary run to run because the number of visible survivors/props differs; per-mesh comparison showed no new geometry in the game scene. Customize preview: holster+sidearm tris pistol 8282 -> 10082, service 18699 -> 20319 (+~1.7k).
