@@ -16,8 +16,10 @@ export class Batch {
   box(key, w, h, d, p, r, s) { return this.add(new THREE.BoxGeometry(w, h, d), key, p, r, s); }
   cyl(key, rt, rb, h, seg, p, r, s) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), key, p, r, s); }
   // side profile extrusion: pts are [z, y] pairs (counter-clockwise), extruded across the width w centred on x=0; optional width taper at the top is not supported
-  profile(key, pts, w, bevel = 0) {
+  profile(key, pts, w, bevel = 0, holes = null) {
     const sh = new THREE.Shape(); pts.forEach(([z, y], i) => i ? sh.lineTo(-z, y) : sh.moveTo(-z, y)); sh.closePath();
+    // optional holes ([z,y] loops) cut right through the extrusion, e.g. a hollow cabin behind side glass
+    for (const hp of holes || []) { const h = new THREE.Path(); hp.forEach(([z, y], i) => i ? h.lineTo(-z, y) : h.moveTo(-z, y)); h.closePath(); sh.holes.push(h); }
     const g = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 2 });
     g.translate(0, 0, -(w - 2 * bevel) / 2); g.rotateY(Math.PI / 2); // shape x = -z, so +90deg about Y maps shape x to +z: profile z stays as authored (it was mirrored before)
     return this.add(g, key);
@@ -106,10 +108,10 @@ export function buildPoliceSUV(parent, { low = true } = {}) {
     tire: std({ color: 0x0c0c0d, roughness: 0.92 }),
     rim: std({ color: 0x6e7276, metalness: 0.85, roughness: 0.38 }),
     chrome: std({ color: 0x9a9ea3, metalness: 1, roughness: 0.28 }),
-    glass: std({ color: 0x0a0e14, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.6, transparent: true, opacity: 0.74 }),
-    dash: std({ color: 0x2a2c30, roughness: 0.85 }),
-    interior: std({ color: 0x1a1a1c, roughness: 0.9 }),
-    seat: std({ color: 0x232326, roughness: 0.85 }),
+    glass: std({ color: 0x070a0e, metalness: 0.25, roughness: 0.12, envMapIntensity: 0.7, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide }),
+    dash: std({ color: 0x3a3c40, roughness: 0.85 }),
+    interior: std({ color: 0x2e3034, roughness: 0.9 }),
+    seat: std({ color: 0x3c3f45, roughness: 0.85 }),
     head: new THREE.MeshBasicMaterial({ color: 0xdfe9ff, toneMapped: false }),
     tail: new THREE.MeshBasicMaterial({ color: 0x8a0c0a, toneMapped: false }),
     amber: new THREE.MeshBasicMaterial({ color: 0x6a3a05, toneMapped: false }),
@@ -125,7 +127,13 @@ export function buildPoliceSUV(parent, { low = true } = {}) {
   // front clip / hood top, slightly narrower
   B.profile('black', [[1.05, 1.04], [2.30, 1.08], [2.50, 1.0], [2.50, 1.04], [1.05, 1.08]], 1.9);
   // greenhouse: windshield rake, roof, rear hatch rake
-  B.profile('black', [[-2.40, 1.02], [-2.12, 1.72], [-1.95, 1.78], [0.62, 1.77], [1.22, 1.12], [1.22, 1.02]], 1.72, 0.02);
+  // greenhouse shell: outer skin is narrow so the cabin is hollow behind the side glass and the interior hint is visible
+  B.profile('black', [[-2.40, 1.02], [-2.12, 1.72], [-1.95, 1.78], [0.62, 1.77], [1.22, 1.12], [1.22, 1.02]], 1.72, 0.02,
+    [[[-1.98, 1.12], [-1.88, 1.64], [0.50, 1.64], [0.98, 1.12]]]);
+  // headliner + cabin floor (no side liners: they would hide the seats)
+  B.box('interior', 0.02, 0.62, 3.0, [0, 1.40, -0.55]); // centre divider: stops the see-through across the hollow cabin, near-side seats stay visible
+  B.box('interior', 1.60, 0.03, 2.55, [0, 1.735, -0.66]);
+  B.box('interior', 1.60, 0.04, 3.20, [0, 0.99, -0.55]);
   // glass band on the greenhouse sides (slightly proud), and windshield/back glass
   for (const s of [-1, 1]) {
     const gx = s * 0.862;
