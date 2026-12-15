@@ -41,3 +41,8 @@ Round 7 service pistol model (shipped as assets/models/glock_service.glb):
   boots with a flat sole; crotch, abs and muscle detail under the uniform softened, sleeves +5 mm / trousers +8 mm ease. Old mannequin
   mesh removed; skeleton, skin and all 25 animations untouched. Textures resized to 1024 (body colour, normal), 512 (hair), 128 (eyes).
   Original pack kept in /workspace/ld9-src/ (not in the repo).
+
+## Round 10 kit (ld10)
+- Boots, belt, bloused cuffs, glove shell + knuckle armour + velcro wrist cuff: generated in tools/build_agent_body.mjs from the CC0 body mesh (weights copied from the nearest body vertex; armour rigid on the hand / proximal phalanx bones). No external asset.
+- Face realism (smaller eyes, thinner brows, buzz cut painted in the shader, stubble/pores/grime) and glove materials: procedural, in src/main.js and src/fpviewarms.js.
+- Reference for proportions only (no assets copied): common issue tactical gloves (synthetic leather palm, stretch-knit back, TPR knuckle guard, hook-and-loop wrist strap) and lugged combat boots.
