@@ -19,7 +19,7 @@ export class Batch {
   profile(key, pts, w, bevel = 0) {
     const sh = new THREE.Shape(); pts.forEach(([z, y], i) => i ? sh.lineTo(-z, y) : sh.moveTo(-z, y)); sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: w - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 2 });
-    g.translate(0, 0, -(w - 2 * bevel) / 2); g.rotateY(-Math.PI / 2); // shape x = -z, extrude z -> -x ; fine
+    g.translate(0, 0, -(w - 2 * bevel) / 2); g.rotateY(Math.PI / 2); // shape x = -z, so +90deg about Y maps shape x to +z: profile z stays as authored (it was mirrored before)
     return this.add(g, key);
   }
   build(parent, mats, { shadow = false } = {}) {
@@ -106,7 +106,8 @@ export function buildPoliceSUV(parent, { low = true } = {}) {
     tire: std({ color: 0x0c0c0d, roughness: 0.92 }),
     rim: std({ color: 0x6e7276, metalness: 0.85, roughness: 0.38 }),
     chrome: std({ color: 0x9a9ea3, metalness: 1, roughness: 0.28 }),
-    glass: std({ color: 0x070a0e, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.6, transparent: true, opacity: 0.86 }),
+    glass: std({ color: 0x0a0e14, metalness: 0.6, roughness: 0.06, envMapIntensity: 1.6, transparent: true, opacity: 0.74 }),
+    dash: std({ color: 0x2a2c30, roughness: 0.85 }),
     interior: std({ color: 0x1a1a1c, roughness: 0.9 }),
     seat: std({ color: 0x232326, roughness: 0.85 }),
     head: new THREE.MeshBasicMaterial({ color: 0xdfe9ff, toneMapped: false }),
@@ -129,7 +130,7 @@ export function buildPoliceSUV(parent, { low = true } = {}) {
   for (const s of [-1, 1]) {
     const gx = s * 0.862;
     const q = new THREE.Shape(); [[-2.12, 1.14], [-1.98, 1.66], [0.56, 1.66], [1.02, 1.14]].forEach(([z, y], i) => i ? q.lineTo(-z, y) : q.moveTo(-z, y)); q.closePath();
-    const gg = new THREE.ShapeGeometry(q); gg.rotateY(-Math.PI / 2); if (s > 0) { /* fine */ }
+    const gg = new THREE.ShapeGeometry(q); gg.rotateY(Math.PI / 2); // same z-mirror fix as profile() if (s > 0) { /* fine */ }
     B.add(gg, 'glass', [gx + s * 0.004, 0, 0]);
     // B and C pillars
     B.box('black', 0.03, 0.56, 0.09, [gx + s * 0.008, 1.40, -0.25]); B.box('black', 0.03, 0.56, 0.10, [gx + s * 0.008, 1.40, -1.45]);
@@ -145,6 +146,16 @@ export function buildPoliceSUV(parent, { low = true } = {}) {
     B.add(new THREE.PlaneGeometry(1.56, len - 0.08), 'glass', [0, (1.77 + 1.12) / 2 + 0.005, (0.62 + 1.22) / 2 + 0.004], [-Math.PI / 2 + a, 0, 0]);
     const a2 = Math.atan2(1.72 - 1.06, 2.40 - 2.12), len2 = Math.hypot(1.72 - 1.06, 0.28);
     B.add(new THREE.PlaneGeometry(1.5, len2 - 0.08), 'glass', [0, 1.40, -2.265], [Math.PI / 2 + a2, Math.PI, 0]); }
+  // interior hint, seen through the tinted glass: dash, steering wheel, front seats + headrests, rear bench, centre console
+  B.box('dash', 1.56, 0.16, 0.42, [0, 1.12, 0.78]);
+  B.add(new THREE.TorusGeometry(0.17, 0.022, 5, 14), 'interior', [-0.38, 1.28, 0.52], [-0.5, 0, 0]);
+  for (const sx of [-0.40, 0.40]) {
+    B.box('seat', 0.50, 0.12, 0.50, [sx, 0.98, 0.05]);
+    B.box('seat', 0.50, 0.62, 0.12, [sx, 1.32, -0.24], [-0.18, 0, 0]);
+    B.box('seat', 0.24, 0.16, 0.10, [sx, 1.68, -0.31]);
+  }
+  B.box('seat', 1.40, 0.12, 0.48, [0, 0.98, -0.95]); B.box('seat', 1.40, 0.55, 0.12, [0, 1.28, -1.22], [-0.15, 0, 0]);
+  B.box('interior', 0.26, 0.30, 0.70, [0, 0.95, 0.10]); B.box('dash', 0.20, 0.16, 0.22, [0, 1.18, 0.05]); // console + laptop mount
   // white front doors (two-tone livery), both sides
   // (black-and-white door option dropped: all-black with reflective graphics reads cleaner at night)
   // wheel arches: dark wells + fender lip
