@@ -12,6 +12,12 @@ function outlineMat(color) {
   m.customProgramCacheKey = () => 'vcamOutline'; return m;
 }
 // point bone so that the direction to its child matches dir (world space)
+function ik2(up, lo, end, target, pole) { up.updateWorldMatrix(true, false); const S = up.getWorldPosition(new THREE.Vector3()), F = lo.getWorldPosition(new THREE.Vector3()), H = end.getWorldPosition(new THREE.Vector3());
+  const a = S.distanceTo(F), b = F.distanceTo(H); const dv = target.clone().sub(S); let dist = Math.min(dv.length(), (a + b) * 0.98); if (dist < 1e-4) return; const d = dv.normalize();
+  const cosA = Math.min(1, Math.max(-1, (a * a + dist * dist - b * b) / (2 * a * dist))); const sinA = Math.sqrt(1 - cosA * cosA);
+  const p = pole.clone().sub(S); p.addScaledVector(d, -p.dot(d)); if (p.lengthSq() < 1e-6) p.set(0, -1, 0); p.normalize();
+  const E = S.clone().addScaledVector(d, a * cosA).addScaledVector(p, a * sinA);
+  aimBone(up, lo, E.sub(S)); const F2 = lo.getWorldPosition(new THREE.Vector3()); aimBone(lo, end, target.clone().sub(F2)); window.__ik = [end.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(3)), a, b, dist, lo.children.map(c=>c.name)]; }
 function aimBone(bone, child, dir, k = 1) {
   bone.updateWorldMatrix(true, false); child.updateWorldMatrix(false, false);
   const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b); const cur = _c.subVectors(cp, bp).normalize();
@@ -121,27 +127,97 @@ export class Robber extends Person {
     for (const z of [-0.03, -0.07]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0185, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })); pin.position.set(0, 0, z); g.add(pin); }
     const butt = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.019, 0.008), new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.8, roughness: 0.4 })); butt.position.z = -0.105; g.add(butt);
     g.visible = false; G.scene.add(g); this.knife = g; }
+  fistGrip(sd) { const M = this.model; const H = M.getObjectByName('hand_' + sd); if (!H) return;
+    if (!this._fg) this._fg = {};
+    if (!this._fg[sd]) { // find, per joint, the local axis/sign that curls the finger toward the palm
+      const W = (b) => b.getWorldPosition(new THREE.Vector3()); M.updateMatrixWorld(true);
+      const f = W(M.getObjectByName('middle_01_' + sd)).sub(W(H)).normalize();
+      const t = W(M.getObjectByName('index_01_' + sd)).sub(W(M.getObjectByName('pinky_01_' + sd))); t.addScaledVector(f, -t.dot(f)).normalize();
+      const palm = new THREE.Vector3().crossVectors(f, t).multiplyScalar(sd === 'r' ? -1 : 1);
+      const info = {};
+      for (const fg of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (let i = 1; i <= 3; i++) { const b = M.getObjectByName(fg + '_0' + i + '_' + sd), c = M.getObjectByName(fg + '_0' + (i + 1) + '_' + sd); if (!b) continue;
+        const rest = b.quaternion.clone(); let best = null; const child = c || b;
+        for (const a of ['x', 'y', 'z']) { const axis = new THREE.Vector3(a === 'x' ? 1 : 0, a === 'y' ? 1 : 0, a === 'z' ? 1 : 0); const before = W(child).clone(); b.rotateOnAxis(axis, 0.4); b.updateMatrixWorld(true); const after = W(child).clone(); b.quaternion.copy(rest); b.updateMatrixWorld(true);
+          const sc = after.sub(before).dot(palm); if (!best || Math.abs(sc) > Math.abs(best.sc)) best = { axis, sc }; }
+        info[fg + i] = { b, rest, axis: best.axis, sign: best.sc >= 0 ? 1 : -1 }; }
+      // verify palm sign: curling middle_01 should move middle_03 toward palm; if the cross product pointed dorsally, flip
+      this._fg[sd] = info; }
+    const info = this._fg[sd];
+    const curl = { index: [1.25, 1.55, 1.0], middle: [1.3, 1.6, 1.05], ring: [1.3, 1.6, 1.05], pinky: [1.3, 1.6, 1.05], thumb: [0.45, 0.6, 0.5] };
+    for (const k in info) { const o = info[k]; o.b.quaternion.copy(o.rest); } // the source animation already holds a closed fist; keep it
+    H.updateWorldMatrix(false, true); }
   poseGrab(S) { const B = this.B; if (!B.upperarm_r) return; this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
     const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd();
     const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
     const t = G.time; const mv = Math.min(1, S.mashVis || 0); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
+    // stand him upright and a bit taller in the grab so his face is near eye level and faces the camera
+    { const s1 = this.model.getObjectByName('spine_01'); if (s1 && B.spine_02) aimBone(s1, B.spine_02, V().set(0, 1, 0).addScaledVector(f, -0.05), 0.85);
+      if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, -0.05), 0.85);
+      if (B.spine_03 && B.neck_01) aimBone(B.spine_03, B.neck_01, V().set(0, 1, 0).addScaledVector(f, -0.08), 0.85);
+      if (B.neck_01 && B.head) aimBone(B.neck_01, B.head, V().set(0, 1, 0).addScaledVector(f, 0.0), 0.9);
+      if (B.pelvis) { const pel = B.pelvis; const wp = pel.getWorldPosition(V()); if (wp.y < 0.98) { wp.y += (0.98 - wp.y) * 0.9; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true); } } }
     // his gun is not in his hand any more: hide it while he holds the knife
     if (this.gun) this.gun.visible = false;
-    // knife in his right fist: blade ~10 cm, angled from his fist (lower right) up toward the face,
-    // tip nearest the camera (~28 cm), slightly below eye level, so the flat, edge and sharp tip read
-    const tip = cp.clone().addScaledVector(cf, 0.28).addScaledVector(cr, -0.03 + wob).addScaledVector(cu, -0.045 + wob * 0.7 - mv * 0.01);
-    const dir = cf.clone().negate().multiplyScalar(0.42).addScaledVector(cr, -0.85).addScaledVector(cu, 0.55).normalize(); // handle/fist -> tip
-    { const handT = tip.clone().addScaledVector(dir, -0.17).addScaledVector(cu, -0.02);
-      const sh = B.upperarm_r.getWorldPosition(V()); const mid = sh.clone().lerp(handT, 0.5).add(V().set(0, -0.22, 0)).addScaledVector(r, 0.12);
-      aimBone(B.upperarm_r, B.lowerarm_r, mid.sub(sh)); aimBone(B.lowerarm_r, B.hand_r, handT.clone().sub(B.lowerarm_r.getWorldPosition(V())));
-      const side = V().crossVectors(cr, dir).normalize(); const u2 = V().crossVectors(dir, side).normalize(); // blade flat roughly faces the camera
-      this.knife.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, u2, dir));
-      this.knife.position.copy(tip).addScaledVector(dir, -0.104); this.knife.visible = true; }
+    // knife is attached to the right hand bone: the handle runs through the closed fist, the guard sits just past the
+    // thumb/index side, and the blade comes out of the fist toward the camera/face
+    { const handT = cp.clone().addScaledVector(cf, 0.36).addScaledVector(cr, 0.15).addScaledVector(cu, -0.15 + wob);
+      const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      window.__handT = handT.toArray(); ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).add(V().set(0, -0.6, 0)).addScaledVector(rr, 0.45)); }
+    { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
+      let hw = H.getWorldPosition(V());
+      let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
+      if (!this.gripFingers) { this.gripFingers = true; }
+      this.fistGrip('r');
+      H.updateWorldMatrix(true, true);
+      { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
+        const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
+        const ax0 = ix0.sub(pk0).normalize();
+        const want = cf.clone().negate().multiplyScalar(0.55).addScaledVector(cu, 0.62).addScaledVector(cr, -0.55).normalize();
+        const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
+        const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
+        H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
+      // handle axis: from the pinky side of the fist toward the index/thumb side (re-read after posing the wrist)
+      hw = H.getWorldPosition(new THREE.Vector3()); ix = bn('index_01_r').getWorldPosition(new THREE.Vector3()); pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()); md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
+      const ax = ix.clone().sub(pk).normalize();
+      // palm centre: between wrist and knuckles
+      const palmC = hw.clone().lerp(md, 0.62);
+      // aim the blade from the fist toward the face, but keep it coming out along the fist axis: use the fist axis,
+      // flipped so the blade points toward the camera side
+      const toCam = cp.clone().sub(palmC).normalize();
+      let dir = ax.clone(); if (dir.dot(toCam) < 0) dir.negate();
+      // blend a bit toward the camera so the tip comes at the lens
+      dir.addScaledVector(toCam, 0.35).normalize();
+      const guardW = palmC.clone().addScaledVector(dir, ix.distanceTo(pk) * 0.5 + 0.012);
+      // blade flat faces the camera
+      let side = V().crossVectors(cf, dir); if (side.lengthSq() < 1e-4) side = V().crossVectors(cu, dir); side.normalize();
+      const u2 = V().crossVectors(dir, side).normalize();
+      const qW = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, u2, dir));
+      if (this.knife.parent !== H) H.add(this.knife);
+      const pq = H.getWorldQuaternion(new THREE.Quaternion());
+      this.knife.quaternion.copy(pq.invert().multiply(qW));
+      { // centre the handle inside the closed fist: move it (across the blade axis only) to the centre of the finger loop
+        const loop = hw.clone(); let n = 1;
+        for (const fg of ['index', 'middle', 'ring', 'pinky']) for (let i = 1; i <= 3; i++) { const b = bn(fg + '_0' + i + '_r'); if (b) { loop.add(b.getWorldPosition(V())); n++; } }
+        loop.multiplyScalar(1 / n);
+        const hMid = guardW.clone().addScaledVector(dir, -0.05);
+        const off = loop.sub(hMid); off.addScaledVector(dir, -off.dot(dir));
+        guardW.add(off);
+        // the guard sits just past the thumb/index end of the fist
+        const ixA = ix.clone().sub(guardW).dot(dir); if (ixA > -0.006) guardW.addScaledVector(dir, ixA + 0.006);
+      }
+      this.knife.position.copy(H.worldToLocal(guardW.clone())); this.knife.visible = true;
+      void wob; }
     // left hand grabs the player's vest low in the view
-    { const tgt = cp.clone().addScaledVector(cf, 0.46).addScaledVector(cr, -0.20).addScaledVector(cu, -0.30 + wob);
+    { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.12 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.24 + wob + Math.sin(t * 31) * 0.012 * ms;
       const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, -0.14);
-      aimBone(B.upperarm_l, B.lowerarm_l, mid.sub(sh)); aimBone(B.lowerarm_l, B.hand_l, tgt.sub(B.lowerarm_l.getWorldPosition(V()))); }
-    if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.18), 0.6);
+      ik2(B.upperarm_l, B.lowerarm_l, B.hand_l, tgt, sh.clone().add(V().set(0, -0.6, 0)).addScaledVector(crl, -0.4)); void mid; this.fistGrip('l'); }
+    // face the camera: head +Z is the face direction on these models
+    { const look = cp.clone().sub(B.head.getWorldPosition(V())).normalize();
+      const hq = B.head.getWorldQuaternion(new THREE.Quaternion()); const fz = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
+      const dq = new THREE.Quaternion().setFromUnitVectors(fz.normalize(), look);
+      const want = dq.multiply(hq); const pq = B.head.parent.getWorldQuaternion(new THREE.Quaternion());
+      B.head.quaternion.copy(pq.invert().multiply(want)); B.head.updateWorldMatrix(false, true); }
+    window.__endPose = B.hand_r.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(3));
   }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;
@@ -190,7 +266,7 @@ export class Robber extends Person {
     if (this.surrendered && this.fakeSurrender && !this.cuffed && !this.dead && !G.struggle && this.pos.distanceTo(P.pos) < 2.0 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && !G.struggle && this.pos.distanceTo(P.pos) < 1.3 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && this.pos.distanceTo(P.pos) > 1.0) { const to = V().subVectors(P.pos, this.pos).setY(0).normalize(); this.pos.addScaledVector(to, dt * 2.2); collide(this.pos, 0.28); this.yaw = Math.atan2(to.x, to.z); this.play('Jog_Fwd_Loop'); }
-    if (G.struggle && G.struggle.r === this && !this.dead) { const fw = P.forward().setY(0).normalize(); this.pos.set(P.pos.x + fw.x * 0.95, 0, P.pos.z + fw.z * 0.95); this.yaw = Math.atan2(-fw.x, -fw.z); }
+    if (G.struggle && G.struggle.r === this && !this.dead) { const fw = P.forward().setY(0).normalize(); const S0 = G.struggle; if (!S0.fw) { const f0 = P.forward().setY(0).normalize(); S0.fw = [f0.x, f0.z]; } this.pos.set(P.pos.x + S0.fw[0] * 0.40, 0, P.pos.z + S0.fw[1] * 0.40); this.grabNear = true; this.yaw = Math.atan2(-S0.fw[0], -S0.fw[1]); }
     this.baseUpdate(dt);
     if (!this.dead && G.struggle && G.struggle.r === this) { this.poseGrab(G.struggle); }
     else if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }

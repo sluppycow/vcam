@@ -462,7 +462,14 @@ function struggle(dt) {
   const el = $('struggle'); el.classList.add('show'); el.querySelector('i').style.width = Math.min(100, S.n / S.need * 100) + '%'; el.querySelector('b').textContent = Math.max(0, S.t).toFixed(1);
   const mb = $('bMash'); if (mb) mb.classList.toggle('hit', n > 0);
   // camera locked on the attacker, jolting with the struggle
-  const to = new THREE.Vector3().subVectors(r.headPos(), camera.position); P.yaw += (Math.atan2(-to.x, -to.z) - P.yaw) * Math.min(1, dt * 8); P.pitch += (Math.atan2(to.y, Math.hypot(to.x, to.z)) - P.pitch) * Math.min(1, dt * 8);
+  if (S.age === undefined) { S.age = 0; S.y0 = P.yaw; S.p0 = P.pitch; } S.age += dt;
+  const face = r.B && r.B.head ? r.B.head.getWorldPosition(new THREE.Vector3()) : r.headPos(); if (r.B && r.B.head) face.y -= 0.03;
+  const to = face.sub(camera.position); const ty = Math.atan2(-to.x, -to.z), tp = Math.atan2(to.y, Math.hypot(to.x, to.z));
+  let dy = ty - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  if (S.age < 0.25) { // smooth blend from where you were looking onto his face within ~0.25 s
+    const u = S.age / 0.25, e = u * u * (3 - 2 * u); let d0 = ty - S.y0; d0 = Math.atan2(Math.sin(d0), Math.cos(d0));
+    P.yaw = S.y0 + d0 * e; P.pitch = S.p0 + (tp - S.p0) * e; S.blended = e;
+  } else { P.yaw += dy * Math.min(1, dt * 10); P.pitch += (tp - P.pitch) * Math.min(1, dt * 10); }
   G.shake = Math.max(G.shake, 0.3 + Math.min(0.9, S.mashVis * 0.3)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
   P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis * 1.5); P.yaw += Math.sin(G.time * 23) * 0.003 * S.mashVis;
   if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? 11 : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
@@ -495,7 +502,7 @@ function frame(now) {
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
-  bc.uniforms.uTime.value = now / 1000; composer.render();
+  bc.uniforms.uTime.value = now / 1000; if (window.__sideCam) { renderer.render(scene, window.__sideCam); } else composer.render();
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
