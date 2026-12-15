@@ -437,7 +437,7 @@ function events() {
     if (e.type === 'breach' && d < 4.5) { const n = e.door.normal(); const side = Math.sign((p.pos.x - e.x) * n.x + (p.pos.z - e.z) * n.z); if (side === e.far) { p.stun = 1.5; p.react = 0; p.hitT = 0.5; p.play('Hit_Chest', { once: true, fade: 0.05 }); } p.alert = true; p.aware = 1; p.lastKnown = P.pos.clone(); } } }
   G.events.length = 0;
 }
-function spotHud() { let r = null, s = null, h = null; for (const p of G.people) { if (!p.spotted || p.dead) continue; if (p.kind === 'robber') { if (p.cuffed) continue; if (p.surrendered) s = p; else r = p; } else if (!p.secured) h = p; else h = h || p; }
+function spotHud() { if (G.struggle) { UI.spot(null); return; } let r = null, s = null, h = null; for (const p of G.people) { if (!p.spotted || p.dead) continue; if (p.kind === 'robber') { if (p.cuffed) continue; if (p.surrendered) s = p; else r = p; } else if (!p.secured) h = p; else h = h || p; }
   if (r) UI.spot('⚠ ARMED SUSPECT', 'red'); else if (s) UI.spot('▲ SUSPECT COMPLIANT — CUFF (F)', 'amber'); else if (h) UI.spot(h.secured ? '● HOSTAGE SECURED' : '● HOSTAGE — HOLD FIRE', 'green'); else UI.spot(null); }
 function checkEnd(dt) { if (G.ending) return; const rob = G.people.filter((p) => p.kind === 'robber'); const done = rob.every((p) => p.dead || p.cuffed);
   if (P.dead) { G.ending = true; setTimeout(() => debrief(false), 2200); UI.warn('OFFICER DOWN', 'red', 3); G.staticBurst = 2; return; }
@@ -463,15 +463,16 @@ function struggle(dt) {
   const mb = $('bMash'); if (mb) mb.classList.toggle('hit', n > 0);
   // camera locked on the attacker, jolting with the struggle
   const to = new THREE.Vector3().subVectors(r.headPos(), camera.position); P.yaw += (Math.atan2(-to.x, -to.z) - P.yaw) * Math.min(1, dt * 8); P.pitch += (Math.atan2(to.y, Math.hypot(to.x, to.z)) - P.pitch) * Math.min(1, dt * 8);
-  G.shake = Math.max(G.shake, 0.3 + Math.min(0.4, S.mashVis * 0.15)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
-  P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis);
+  G.shake = Math.max(G.shake, 0.3 + Math.min(0.9, S.mashVis * 0.3)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
+  P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis * 1.5); P.yaw += Math.sin(G.time * 23) * 0.003 * S.mashVis;
+  if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? 11 : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
   G.vmScene.visible = false; // gun is trapped between you: hands are fighting the knife arm
   // sounds: scuffle, the robber's strained yelling, your own panicked grunts/breathing
   if (n) { AU.play('fd_barge1', { vol: 0.35, rate: 1.2 + Math.random() * 0.5 }); if (Math.random() < 0.45) AU.effort('player'); }
   S.vocT -= dt; if (S.vocT <= 0) { S.vocT = 0.7 + Math.random() * 0.8; AU.effort('robber', r.headPos().toArray()); }
   S.pVocT -= dt; if (S.pVocT <= 0) { S.pVocT = 0.9 + Math.random() * 0.9; AU.effort('player'); AU.play('fd_breath_m', { vol: 0.7, rate: 1.5 }); }
-  if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); G.vmScene.visible = true; r.neckSnap(P); UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
-  else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); G.vmScene.visible = true; AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
+  if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; r.neckSnap(P); UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
+  else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
 }
 // ---------- loop ----------
 let last = performance.now(), fpsA = 60;

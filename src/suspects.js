@@ -57,6 +57,7 @@ export class Person {
     const hp = this.headPos(V()), cp = this.chestPos(V()); const eye = cam.getWorldPosition(V()); const dist = eye.distanceTo(cp);
     let vis = dist < 30 && (frustum.containsPoint(cp) || frustum.containsPoint(hp)) && (losClear(eye, hp) || losClear(eye, cp));
     if (vis) { const fl = G.player.flash; const f = cam.getWorldDirection(V()); const to = V().subVectors(cp, eye).normalize(); const inBeam = fl && f.dot(to) > Math.cos(0.42) && dist < 24; const lit = litAt(cp.x, cp.z) > 0.08; vis = inBeam || lit || dist < 3.2; this.inBeam = inBeam; }
+    if (G.struggle) { vis = false; this.spotT = 0; }
     this.spotted = vis; this.spotT = vis ? Math.min(1, this.spotT + dt * 6) : Math.max(0, this.spotT - dt * 2.5); this.dist = dist;
     this.setOutline(this.spotT, dist);
   }
@@ -105,25 +106,42 @@ export class Robber extends Person {
       aimBone(la, h, tgt.sub(elbow), k); } }
   // grab: robber stands chest-to-chest, left fist bunched in the player's vest, right hand holds a knife at the player's face
   ensureKnife() { if (this.knife) return; const g = new THREE.Group();
-    const steel = new THREE.MeshStandardMaterial({ color: 0xd0d4da, metalness: 0.9, roughness: 0.25, emissive: 0x1a1c1e });
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.005, 0.17), steel); /* flat of the blade faces up toward the camera */ blade.position.z = 0.075; g.add(blade);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 4), steel); tip.rotation.x = Math.PI / 2; tip.scale.set(1, 1, 0.16); tip.position.z = 0.183; g.add(tip);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, 0.012), new THREE.MeshStandardMaterial({ color: 0x55585c, metalness: 0.8, roughness: 0.4 })); g.add(guard);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.032, 0.105), new THREE.MeshStandardMaterial({ color: 0x14110f, roughness: 0.7 })); grip.position.z = -0.058; g.add(grip);
-    g.visible = false; g.scale.setScalar(1.25); G.scene.add(g); this.knife = g; }
+    // fixed-blade knife: ~10.5 cm blade (local +Z), dark handle behind the guard (local -Z)
+    const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.95, roughness: 0.18, side: THREE.DoubleSide });
+    const edgeM = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, metalness: 1, roughness: 0.08, side: THREE.DoubleSide });
+    const shape = new THREE.Shape(); // x = blade width axis, y = along blade
+    shape.moveTo(-0.012, 0); shape.lineTo(0.012, 0); shape.lineTo(0.012, 0.062); shape.quadraticCurveTo(0.010, 0.088, 0.0, 0.104); shape.quadraticCurveTo(-0.011, 0.084, -0.012, 0.055); shape.lineTo(-0.012, 0);
+    const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1 });
+    bg.translate(0, 0, -0.0011); bg.rotateX(Math.PI / 2); // shape y -> +Z, thickness -> Y
+    g.add(new THREE.Mesh(bg, steel));
+    const eg = new THREE.BoxGeometry(0.0016, 0.0012, 0.07); const edge = new THREE.Mesh(eg, edgeM); edge.position.set(-0.0122, 0, 0.036); g.add(edge); // honed edge highlight on the lower edge
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0042, 0.055), new THREE.MeshStandardMaterial({ color: 0x8d939a, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0.003, 0, 0.034); g.add(fuller);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.007), new THREE.MeshStandardMaterial({ color: 0x6a6d72, metalness: 0.85, roughness: 0.35 })); guard.position.z = -0.003; g.add(guard);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.017, 0.098), new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.75 })); grip.position.z = -0.054; g.add(grip);
+    for (const z of [-0.03, -0.07]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0185, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })); pin.position.set(0, 0, z); g.add(pin); }
+    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.019, 0.008), new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.8, roughness: 0.4 })); butt.position.z = -0.105; g.add(butt);
+    g.visible = false; G.scene.add(g); this.knife = g; }
   poseGrab(S) { const B = this.B; if (!B.upperarm_r) return; this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
-    const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd(); const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize(); const t = G.time; const wob = Math.sin(t * 9) * 0.008 + Math.sin(t * 23) * 0.004;
-    { const tgt = cp.clone().addScaledVector(cf, 0.36).addScaledVector(cr, -0.17).addScaledVector(cu, -0.30 + wob);
-      const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.18, 0)).addScaledVector(r, -0.12);
-      aimBone(B.upperarm_l, B.lowerarm_l, mid.sub(sh)); aimBone(B.lowerarm_l, B.hand_l, tgt.sub(B.lowerarm_l.getWorldPosition(V()))); }
-    const knifeTip = cp.clone().addScaledVector(cf, 0.15).addScaledVector(cr, 0.06).addScaledVector(cu, 0.005 + wob);
-    const knifeDir = cp.clone().addScaledVector(cr, 0.02).sub(knifeTip).normalize(); // blade points at the player's face
-    { const handT = knifeTip.clone().addScaledVector(knifeDir, -0.21);
-      const sh = B.upperarm_r.getWorldPosition(V()); const mid = sh.clone().lerp(handT, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, 0.14);
+    const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd();
+    const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
+    const t = G.time; const mv = Math.min(1, S.mashVis || 0); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
+    // his gun is not in his hand any more: hide it while he holds the knife
+    if (this.gun) this.gun.visible = false;
+    // knife in his right fist: blade ~10 cm, angled from his fist (lower right) up toward the face,
+    // tip nearest the camera (~28 cm), slightly below eye level, so the flat, edge and sharp tip read
+    const tip = cp.clone().addScaledVector(cf, 0.28).addScaledVector(cr, -0.03 + wob).addScaledVector(cu, -0.045 + wob * 0.7 - mv * 0.01);
+    const dir = cf.clone().negate().multiplyScalar(0.42).addScaledVector(cr, -0.85).addScaledVector(cu, 0.55).normalize(); // handle/fist -> tip
+    { const handT = tip.clone().addScaledVector(dir, -0.17).addScaledVector(cu, -0.02);
+      const sh = B.upperarm_r.getWorldPosition(V()); const mid = sh.clone().lerp(handT, 0.5).add(V().set(0, -0.22, 0)).addScaledVector(r, 0.12);
       aimBone(B.upperarm_r, B.lowerarm_r, mid.sub(sh)); aimBone(B.lowerarm_r, B.hand_r, handT.clone().sub(B.lowerarm_r.getWorldPosition(V())));
-      const dir = knifeDir; const side = cr.clone().addScaledVector(dir, -cr.dot(dir)).normalize(); const u2 = V().crossVectors(dir, side).normalize();
-      this.knife.position.copy(knifeTip).addScaledVector(dir, -0.185); this.knife.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, u2, dir)); this.knife.visible = true; }
-    if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.25), 0.6);
+      const side = V().crossVectors(cr, dir).normalize(); const u2 = V().crossVectors(dir, side).normalize(); // blade flat roughly faces the camera
+      this.knife.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, u2, dir));
+      this.knife.position.copy(tip).addScaledVector(dir, -0.104); this.knife.visible = true; }
+    // left hand grabs the player's vest low in the view
+    { const tgt = cp.clone().addScaledVector(cf, 0.46).addScaledVector(cr, -0.20).addScaledVector(cu, -0.30 + wob);
+      const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, -0.14);
+      aimBone(B.upperarm_l, B.lowerarm_l, mid.sub(sh)); aimBone(B.lowerarm_l, B.hand_l, tgt.sub(B.lowerarm_l.getWorldPosition(V()))); }
+    if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.18), 0.6);
   }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;

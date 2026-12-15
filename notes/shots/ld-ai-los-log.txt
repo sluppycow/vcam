@@ -14,3 +14,9 @@ D) Same wall setup as A; player fires a gunshot on the store side.
 
 Entrance: walking forward from (0,9) with IN.my=1 passed z=6.5 (old stop point: header collision) and reached z=2.37 inside.
 Back rooms: with backroom + storage doors opened, walking from (0,-4.6) passed the door lintels to (0,-9.58) in storage.
+
+--- second pass re-check (2026-12-15 13:19 PT) ---
+A behind wall: see briefly true on first samples then false, aware 0, shots 0, hp unchanged
+B player behind robber: see false, aware 0, shots 0
+C in front: suspicious -> alert, shots 1, hp 9999 -> 9997 (slow under load, fired at sample 11)
+D gunshot behind wall (fresh run): aware ~0.6, suspicious, not alert, shots 0
