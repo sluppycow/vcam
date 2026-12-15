@@ -218,7 +218,7 @@ export class Robber extends Person {
     { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
       const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
       const jit = 0.004 * (1 + ms0);
-      const handT = cp.clone().addScaledVector(cf, 0.345 - push + Math.sin(t * 23) * jit).addScaledVector(cr, 0.0 + Math.sin(t * 17) * jit).addScaledVector(cu, -0.12 + wob + Math.cos(t * 19) * jit);
+      const handT = cp.clone().addScaledVector(cf, 0.315 - push + Math.sin(t * 23) * jit).addScaledVector(cr, 0.0 + Math.sin(t * 17) * jit).addScaledVector(cu, -0.21 + wob + Math.cos(t * 19) * jit);
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
       void rr;
@@ -232,7 +232,7 @@ export class Robber extends Person {
       { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
         const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
         const ax0 = ix0.sub(pk0).normalize();
-        const want = cp.clone().sub(hw); want.y *= 0.25; want.normalize().addScaledVector(cu, 0.02 * fight).normalize(); // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
+        const want = cp.clone().sub(hw); want.normalize().addScaledVector(cu, 0.02 * fight).normalize(); // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
         const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
         const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
         H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
@@ -268,7 +268,7 @@ export class Robber extends Person {
       this.knife.position.copy(H.worldToLocal(guardW.clone())); this.knife.visible = true;
       void wob; }
     // left hand grabs the player's vest low in the view
-    { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.12 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.24 + wob + Math.sin(t * 31) * 0.012 * ms;
+    { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.03 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.28 + wob + Math.sin(t * 31) * 0.012 * ms;
       const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, -0.14);
       const outL = B.upperarm_l.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_r.getWorldPosition(V())).setY(0).normalize(); // robber's own left
       ik2(B.upperarm_l, B.lowerarm_l, B.hand_l, tgt, sh.clone().addScaledVector(outL, 0.45).add(V().set(0, -0.6, 0)).addScaledVector(cfl, 0.1)); void mid; this.fistGrip('l'); }
