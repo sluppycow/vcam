@@ -219,7 +219,9 @@ export class Robber extends Person {
       const jit = 0.004 * (1 + ms0);
       const handT = cp.clone().addScaledVector(cf, 0.345 - push + Math.sin(t * 23) * jit).addScaledVector(cr, 0.0 + Math.sin(t * 17) * jit).addScaledVector(cu, -0.12 + wob + Math.cos(t * 19) * jit);
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).add(V().set(0, -0.6, 0)).addScaledVector(rr, 0.45)); }
+      const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
+      void rr;
+      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.45).add(V().set(0, -0.55, 0)).addScaledVector(cf, 0.15)); }
     { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
       let hw = H.getWorldPosition(V());
       let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
@@ -267,7 +269,8 @@ export class Robber extends Person {
     // left hand grabs the player's vest low in the view
     { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.12 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.24 + wob + Math.sin(t * 31) * 0.012 * ms;
       const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, -0.14);
-      ik2(B.upperarm_l, B.lowerarm_l, B.hand_l, tgt, sh.clone().add(V().set(0, -0.6, 0)).addScaledVector(crl, -0.4)); void mid; this.fistGrip('l'); }
+      const outL = B.upperarm_l.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_r.getWorldPosition(V())).setY(0).normalize(); // robber's own left
+      ik2(B.upperarm_l, B.lowerarm_l, B.hand_l, tgt, sh.clone().addScaledVector(outL, 0.45).add(V().set(0, -0.6, 0)).addScaledVector(cfl, 0.1)); void mid; this.fistGrip('l'); }
     // face the camera: head +Z is the face direction on these models
     { const look = cp.clone().sub(B.head.getWorldPosition(V())).normalize();
       const hq = B.head.getWorldQuaternion(new THREE.Quaternion()); const fz = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
