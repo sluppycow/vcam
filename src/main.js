@@ -502,7 +502,7 @@ function frame(now) {
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
-  bc.uniforms.uTime.value = now / 1000; if (window.__sideCam) { renderer.render(scene, window.__sideCam); } else composer.render();
+  bc.uniforms.uTime.value = now / 1000; composer.render();
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------

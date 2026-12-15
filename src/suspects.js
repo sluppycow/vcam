@@ -17,7 +17,7 @@ function ik2(up, lo, end, target, pole) { up.updateWorldMatrix(true, false); con
   const cosA = Math.min(1, Math.max(-1, (a * a + dist * dist - b * b) / (2 * a * dist))); const sinA = Math.sqrt(1 - cosA * cosA);
   const p = pole.clone().sub(S); p.addScaledVector(d, -p.dot(d)); if (p.lengthSq() < 1e-6) p.set(0, -1, 0); p.normalize();
   const E = S.clone().addScaledVector(d, a * cosA).addScaledVector(p, a * sinA);
-  aimBone(up, lo, E.sub(S)); const F2 = lo.getWorldPosition(new THREE.Vector3()); aimBone(lo, end, target.clone().sub(F2)); window.__ik = [end.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(3)), a, b, dist, lo.children.map(c=>c.name)]; }
+  aimBone(up, lo, E.sub(S)); const F2 = lo.getWorldPosition(new THREE.Vector3()); aimBone(lo, end, target.clone().sub(F2)); }
 function aimBone(bone, child, dir, k = 1) {
   bone.updateWorldMatrix(true, false); child.updateWorldMatrix(false, false);
   const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b); const cur = _c.subVectors(cp, bp).normalize();
@@ -162,7 +162,7 @@ export class Robber extends Person {
     // thumb/index side, and the blade comes out of the fist toward the camera/face
     { const handT = cp.clone().addScaledVector(cf, 0.36).addScaledVector(cr, 0.15).addScaledVector(cu, -0.15 + wob);
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      window.__handT = handT.toArray(); ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).add(V().set(0, -0.6, 0)).addScaledVector(rr, 0.45)); }
+      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).add(V().set(0, -0.6, 0)).addScaledVector(rr, 0.45)); }
     { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
       let hw = H.getWorldPosition(V());
       let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
@@ -217,7 +217,6 @@ export class Robber extends Person {
       const dq = new THREE.Quaternion().setFromUnitVectors(fz.normalize(), look);
       const want = dq.multiply(hq); const pq = B.head.parent.getWorldQuaternion(new THREE.Quaternion());
       B.head.quaternion.copy(pq.invert().multiply(want)); B.head.updateWorldMatrix(false, true); }
-    window.__endPose = B.hand_r.getWorldPosition(new THREE.Vector3()).toArray().map(v=>+v.toFixed(3));
   }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;
@@ -266,7 +265,7 @@ export class Robber extends Person {
     if (this.surrendered && this.fakeSurrender && !this.cuffed && !this.dead && !G.struggle && this.pos.distanceTo(P.pos) < 2.0 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && !G.struggle && this.pos.distanceTo(P.pos) < 1.3 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && this.pos.distanceTo(P.pos) > 1.0) { const to = V().subVectors(P.pos, this.pos).setY(0).normalize(); this.pos.addScaledVector(to, dt * 2.2); collide(this.pos, 0.28); this.yaw = Math.atan2(to.x, to.z); this.play('Jog_Fwd_Loop'); }
-    if (G.struggle && G.struggle.r === this && !this.dead) { const fw = P.forward().setY(0).normalize(); const S0 = G.struggle; if (!S0.fw) { const f0 = P.forward().setY(0).normalize(); S0.fw = [f0.x, f0.z]; } this.pos.set(P.pos.x + S0.fw[0] * 0.40, 0, P.pos.z + S0.fw[1] * 0.40); this.grabNear = true; this.yaw = Math.atan2(-S0.fw[0], -S0.fw[1]); }
+    if (G.struggle && G.struggle.r === this && !this.dead) { const fw = P.forward().setY(0).normalize(); const S0 = G.struggle; if (!S0.fw) { const f0 = P.forward().setY(0).normalize(); S0.fw = [f0.x, f0.z]; } this.pos.set(P.pos.x + S0.fw[0] * 0.46, 0, P.pos.z + S0.fw[1] * 0.46); this.grabNear = true; this.yaw = Math.atan2(-S0.fw[0], -S0.fw[1]); }
     this.baseUpdate(dt);
     if (!this.dead && G.struggle && G.struggle.r === this) { this.poseGrab(G.struggle); }
     else if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }
