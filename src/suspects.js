@@ -94,10 +94,11 @@ function buildRobberMask(model) {
   // face direction: horizontal head axis along which the nose reaches farthest from the head centre
   const cand = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0)];
   let best = null; for (const a of cand) { if (Math.abs(a.dot(up)) > 0.5) continue; let mx = -9; for (const i of sel) { const d = hp[i].clone().sub(c); if (Math.abs(d.dot(up)) < 0.06) mx = Math.max(mx, d.dot(a)); } if (!best || mx > best.mx) best = { a, mx }; }
-  const fwd = best.a.clone(); const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+  const fwd = new THREE.Vector3(0, 0, 1); // head local +Z is the face direction on these models (eyes sit at head-space z ~ +0.09)
+  const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
   const L = hp.map((p) => { const d = p.clone().sub(c); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
   let nose = null; for (const i of sel) { const [x, y, z] = L[i]; if (Math.abs(x) < 0.02 && y > -0.04 && y < 0.1 && (!nose || z > nose[2])) nose = [x, y, z]; }
-  const eyeY = nose ? nose[1] + 0.024 : 0.05;
+  const eyeY = nose ? nose[1] - 0.012 : 0.03; // eye line sits just above the nose tip
   const inR = (i) => w[i] > 0.25 && aw[i] < 0.3 && L[i][1] > -0.19 && Math.hypot(L[i][0], L[i][2]) < 0.15;
   const idx = g.index; const tris = []; const cnt = idx ? idx.count : n; const gi = (t) => idx ? idx.getX(t) : t;
   for (let t = 0; t < cnt; t += 3) { const a = gi(t), b = gi(t + 1), d = gi(t + 2); if (inR(a) && inR(b) && inR(d)) tris.push(a, b, d); }
@@ -113,11 +114,12 @@ function buildRobberMask(model) {
     sh.uniforms.uEyeY = { value: eyeY };
     sh.vertexShader = 'attribute vec3 aHL; varying vec3 vHL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHL = aHL;');
     sh.fragmentShader = 'uniform float uEyeY; varying vec3 vHL;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      { float ex = vHL.x / 0.058, ey = (vHL.y - uEyeY) / 0.0175; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
+      { float ex = vHL.x / 0.064, ey = (vHL.y - uEyeY) / 0.021; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
       float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.92 + 0.08 * knit;`);
   };
   mat.customProgramCacheKey = () => 'robberMask';
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(body.skeleton, body.bindMatrix); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'robberMask';
+  model.traverse((m) => { if (m.isMesh && /short\d*$/.test(m.name)) m.visible = false; }); // hair stays under the balaclava
   body.parent.add(mesh);
   mesh.userData.info = { eyeY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
   return mesh;
