@@ -3,7 +3,7 @@ import * as THREE from 'three';
 // Everything here is data: per hand, the wrist (hand bone) position p and rotation q (quaternion x,y,z,w) in the gun's local
 // space (-Z = muzzle, +Y = up, +X = shooter's right), and an explicit local rotation for every finger bone:
 // fing[finger][joint] = [flex, spread] in degrees, applied as rest * flex(about the joint's measured flex axis) * spread.
-// Flex is limited to the human range (MCP 0-90, index MCP -15..90 extension, PIP 0-100, DIP 0-80; thumb 0-70) and spread to +-15 deg at the knuckle only.
+// Flex is limited to the human range (MCP 0-95, index MCP -15..95 extension, PIP 0-110, DIP 0-90; thumb 0-70) and spread to +-20 deg at the knuckle only (ld13: raised from 90/100/80 and 15 so a hand can close fully round a thick pump forend).
 // trig = right index finger on the trigger (blended in at ADS / when firing). No finger is solved procedurally at runtime.
 // Values are produced and checked with tools/author.cjs (landmarks + contact check, then hand-tweaked against the photos).
 // round 10: pistol/service thumbs re-solved (thumbs forward along the left of the frame, right thumb above the left) against the gun mesh
@@ -19,17 +19,17 @@ export const GRIPS = {
     L: {p: [-0.0469,-0.0576,-0.1369],q: [-0.5591,-0.3846,-0.202,0.7062],fing: {index: [[64,0],[92.5,0],[30,0]],middle: [[30,0],[30,0],[10,0]],ring: [[60,0],[86,0],[80,0]],pinky: [[90,0],[44,0],[33.3,0]],thumb: [[63,0],[35,0],[0,0]]}},
     trig: {index: [[35,0],[45,0],[20,0]]}},
   shotgun: {R: {p: [0.0833,-0.015,0.5261],q: [-0.5766,-0.2264,0.6113,0.4925],fing: {middle: [[90,0],[58,0],[10,0]],ring: [[90,0],[40,0],[21.7,0]],pinky: [[75,-4],[40,0],[10,0]],index: [[-12,-15],[0,0],[0,0]],thumb: [[35,0],[35,0],[0,0]]}},
-    L: {p: [-0.045,-0.061,0.0263],q: [-0.6473,-0.3365,-0.1943,0.6557],pole: [-0.756,-0.655,0.1],poleW: 1,fing: {index: [[28.9,-14.0],[36.0,0],[27.2,0]],middle: [[34.0,-4.6],[40.0,0],[30.0,0]],ring: [[35.7,4.6],[44.0,0],[32.8,0]],pinky: [[40.8,14.0],[50.0,0],[35.0,0]],thumb: [[0,11.3],[0,0],[0,0]]}},
+    L: {p: [-0.0345,-0.0902,0.0329],q: [-0.5072,-0.582,-0.0208,0.6352],pole: [-0.756,-0.655,0.1],poleW: 1,fing: {index: [[31,-20],[9.6,0],[12,0]],middle: [[31.5,-2],[15.4,0],[10.5,0]],ring: [[42,2.5],[10.8,0],[9,0]],pinky: [[37,20],[2.8,0],[1.5,0]],thumb: [[40,-8],[22,0],[18,0]]}},
     trig: {index: [[35,0],[45,0],[20,0]]}}
 };
 const FN = ['f_index', 'f_middle', 'f_ring', 'f_pinky', 'thumb'], KEY = { f_index: 'index', f_middle: 'middle', f_ring: 'ring', f_pinky: 'pinky', thumb: 'thumb' };
-const LIM = { def: [[0, 90], [0, 100], [0, 80]], thumb: [[0, 70], [0, 70], [0, 80]] };
+const LIM = { def: [[0, 95], [0, 110], [0, 90]], thumb: [[0, 70], [0, 70], [0, 80]] };
 const D2R = Math.PI / 180;
 // per bone: flex axis + sign (from measureHand) and a spread axis perpendicular to the flex axis and the bone
 export function prepFingers(B, s) { const h = B['hand' + s]; const sg = h.userData.sign || {};
   for (const f of FN) { const g = sg[f]; if (!g) continue; for (let i = 1; i <= 3; i++) { const b = B[f + '0' + i + s]; if (!b) continue; const c = b.children.find((x) => x.isBone); const dir = c ? c.position.clone().normalize() : new THREE.Vector3(0, 1, 0); const ax = g.axis.clone().normalize(); const sp = new THREE.Vector3().crossVectors(ax, dir); if (sp.lengthSq() < 1e-6) sp.set(0, 0, 1); b.userData.fx = { ax, sign: g.sign, sp: sp.normalize() }; } } }
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-export function fingerQuat(b, flex, spread, i, thumb, out) { const F = b.userData.fx; const L = (thumb ? LIM.thumb : LIM.def)[i - 1]; const lo = i === 1 && /index/.test(b.name) ? -15 : L[0]; const fl = Math.min(L[1], Math.max(lo, flex)) * D2R; const SL = thumb ? 40 : 15; const spr = i === 1 ? Math.min(SL, Math.max(-SL, spread || 0)) * D2R : 0; /* thumb CMC abduction/adduction has a much larger range than a finger knuckle */
+export function fingerQuat(b, flex, spread, i, thumb, out) { const F = b.userData.fx; const L = (thumb ? LIM.thumb : LIM.def)[i - 1]; const lo = i === 1 && /index/.test(b.name) ? -15 : L[0]; const fl = Math.min(L[1], Math.max(lo, flex)) * D2R; const SL = thumb ? 40 : 20; const spr = i === 1 ? Math.min(SL, Math.max(-SL, spread || 0)) * D2R : 0; /* thumb CMC abduction/adduction has a much larger range than a finger knuckle */
   _q1.setFromAxisAngle(F.ax, fl * F.sign); _q2.setFromAxisAngle(F.sp, spr); return (out || new THREE.Quaternion()).copy(b.userData.rest).multiply(_q1).multiply(_q2); } // index knuckle may extend up to 15 deg (trigger finger laid flat on the frame)
 // write a pose's finger rotations into a map name -> quaternion (optionally overriding fingers, e.g. the trigger finger)
 export function fingerPose(B, s, fing, over, wOver = 0) { const out = {}; for (const f of FN) { const k = KEY[f]; const a = (fing && fing[k]) || [[0, 0], [0, 0], [0, 0]]; const o = over && over[k];
