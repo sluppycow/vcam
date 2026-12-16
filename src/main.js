@@ -271,7 +271,19 @@ function initPreview() {
   pv = { r, s, cam, rig, B, mixer, carrier, helmet, bala, back: pv_back, cv, t: 0 }; window.VCAM.pv = pv; paintPreview();
 }
 function previewGun(k) { const d = WEAPONS[k]; const src = d && A.models[d.model]; if (!src) return null; const gr = new THREE.Group(); const c = src.scene.clone(true); c.rotation.set(...(d.rot || [0, 0, 0])); gr.add(c);
-  c.traverse((q) => { if (/_b$|magazine_empty|bullet|_hit$/.test(q.name)) q.visible = false; if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.6; q.frustumCulled = false; } }); mergeStatic(gr); return gr; }
+  c.traverse((q) => { if (/_b$|magazine_empty|bullet|_hit$/.test(q.name)) q.visible = false; if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.6; q.frustumCulled = false; } }); mergeStatic(gr); gearFinish(gr, k); return gr; }
+// gear: Customize shows the guns with real finishes. The preview used the raw model materials, so the steel service pistol read as flat light grey.
+// service = blued carbon-steel slide (dark blue-black, semi-gloss) over a black polymer frame; 9mm tactical = black polymer frame, nitride slide;
+// shotgun = black synthetic furniture instead of the orange wood (the wood texels, detected by hue, become dark moulded polymer with the same grain).
+const gearWoodTex = new WeakMap();
+function blackFurniture(tex) { if (!tex || !tex.image) return tex; if (gearWoodTex.has(tex)) return gearWoodTex.get(tex); const im = tex.image; const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+  for (let i = 0; i < a.length; i += 4) { const r = a[i], gg = a[i + 1], b = a[i + 2]; if (r > gg * 1.18 && gg > b * 1.1 && r > 40) { const l = 0.3 * r + 0.59 * gg + 0.11 * b; const v = 16 + l * 0.16; a[i] = v; a[i + 1] = v; a[i + 2] = v * 1.06; } }
+  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.flipY = tex.flipY; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.anisotropy = 4; gearWoodTex.set(tex, t); return t; }
+function gearFinish(root, k) { root.traverse((m) => { if (!m.isMesh) return; const t = m.material;
+  if (k === 'service') { if (m.name === 'glock_slide') { t.color.setHex(0x2a2d33); t.metalness = 0.85; t.roughness = 0.34; t.envMapIntensity = 1.0; } else { t.color.setHex(0x1b1c1e); t.metalness = 0.0; t.roughness = 0.72; t.envMapIntensity = 0.5; } }
+  else if (k === 'pistol') { t.envMapIntensity = 0.7; }
+  else if (k === 'shotgun' && t.map) { t.map = blackFurniture(t.map); t.needsUpdate = true; }
+}); }
 // Customize preview: the gun never animates here, so its parts (one texture set, identical material settings) are baked into one mesh per
 // material = 1 draw instead of 7-12. Same triangles, same look. The original part meshes stay (hidden) so names/bounds/fit lookups still work.
 function mergeStatic(root) { root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(); const groups = new Map();
@@ -279,11 +291,40 @@ function mergeStatic(root) { root.updateMatrixWorld(true); const inv = root.matr
   for (const list of groups.values()) { if (list.length < 2) continue; const geos = []; let ok = true; const names = Object.keys(list[0].geometry.attributes).filter((n) => list.every((q) => q.geometry.attributes[n] && q.geometry.attributes[n].itemSize === list[0].geometry.attributes[n].itemSize));
     for (const q of list) { let g = q.geometry.index ? q.geometry.toNonIndexed() : q.geometry.clone(); for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n); g.morphAttributes = {}; g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, q.matrixWorld)); geos.push(g); }
     const mg = ok && mergeGeometries(geos, false); if (!mg) continue; const mt = list[0].material.clone(); mt.side = THREE.FrontSide; /* closed gun parts: back faces are never seen at low ready, and skipping them is ~7 ms in the harness */ const mm = new THREE.Mesh(mg, mt); mm.name = 'merged'; mm.frustumCulled = false; mm.castShadow = list[0].castShadow; root.add(mm); for (const q of list) q.visible = false; } }
+// gear: kydex duty holster shaped to the chosen sidearm. Holster space = the pistol as seated: muzzle down (-y), slide/top strap toward +z,
+// grip and beavertail toward -z, +x = outboard. Each shell is a rounded outline in the (z, y) side profile, extruded across the width,
+// open at the top so the grip sticks out; a mid-ride belt paddle and two straps hold it on the thigh.
+const HOLSTER = {
+  service: { x0: -0.0215, x1: 0.0215, top: 0.034, prof: [[0.064, 0.034], [0.067, 0.012], [0.067, -0.080], [0.060, -0.097], [-0.004, -0.097], [-0.012, -0.088], [-0.012, 0.000], [-0.018, 0.034]] },
+  pistol: { x0: -0.0235, x1: 0.0155, top: -0.026, prof: [[0.065, -0.026], [0.067, -0.050], [0.067, -0.128], [0.058, -0.141], [0.036, -0.141], [0.029, -0.128], [0.029, -0.106], [0.004, -0.098], [-0.006, -0.080], [-0.006, -0.040], [-0.012, -0.026]] },
+};
+function profilePrism(prof, x0, x1, r = 0.006) { const sh = new THREE.Shape(); const n = prof.length; const P = prof.map((p) => new THREE.Vector2(p[0], p[1]));
+  for (let i = 0; i < n; i++) { const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n]; const d1 = a.clone().sub(b), d2 = c.clone().sub(b); const rr = Math.min(r, d1.length() * 0.45, d2.length() * 0.45); const p1 = b.clone().add(d1.normalize().multiplyScalar(rr)), p2 = b.clone().add(d2.normalize().multiplyScalar(rr)); if (i === 0) sh.moveTo(p1.x, p1.y); else sh.lineTo(p1.x, p1.y); sh.quadraticCurveTo(b.x, b.y, p2.x, p2.y); }
+  sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: x1 - x0, bevelEnabled: true, bevelThickness: 0.0012, bevelSize: 0.0012, bevelSegments: 2, curveSegments: 4 });
+  // shape (z, y) -> holster (x, y, z): extrude runs along shape z; rotate so shape x -> z, shape y -> y, extrude -> x
+  g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, x0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1)); /* gear: this swap mirrors the axes (det -1), which turned the shell inside out so the near wall was culled and the pistol showed through */ const ix = g.index; if (ix) { for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, t); } } else { for (const k in g.attributes) { const at = g.attributes[k], n = at.itemSize; for (let i = 0; i < at.count; i += 3) for (let c = 0; c < n; c++) { const t = at.array[(i + 1) * n + c]; at.array[(i + 1) * n + c] = at.array[(i + 2) * n + c]; at.array[(i + 2) * n + c] = t; } } } g.computeVertexNormals(); return g; }
+function buildHolster(h, side) { const D = HOLSTER[side] || HOLSTER.service; const ky = new THREE.MeshStandardMaterial({ color: 0x121315, roughness: 0.48, metalness: 0.05, envMapIntensity: 0.7 });
+  const shell = new THREE.Mesh(profilePrism(D.prof, D.x0, D.x1), ky); h.add(shell);
+  // sight channel / muzzle lip is the bottom; a pair of Chicago screws through the shell sides at the belt line
+  const screw = new THREE.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.35, metalness: 0.8 });
+  for (const x of [D.x0 - 0.0006, D.x1 + 0.0006]) for (const [z, y] of [[0.05, D.top - 0.012], [0.012, D.top - 0.012]]) { const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.0016, 10), screw); sc.rotation.z = Math.PI / 2; sc.position.set(x, y, z); h.add(sc); }
+  // belt paddle on the inboard side (+x is outboard = -x? the thigh is on +x of the holster), running up to the belt
+  const web = new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.9 });
+  const pad = new THREE.Mesh(new RoundedBoxGeometry(0.008, 0.15, 0.05, 2, 0.003), ky); pad.position.set(D.x1 + 0.004, D.top + 0.035, 0.012); h.add(pad);
+  // gear: two nylon thigh straps that wrap the right thigh (ellipse around the leg, in holster space) with a buckle on the front
+  const strap = (y) => { const cx = 0.064, cz = -0.062, rx = 0.094, rz = 0.124, N = 48, pos = [], idx = [];
+    for (let i = 0; i <= N; i++) { const a = Math.PI * 2 * i / N; const px = cx - rx * Math.cos(a), pz = cz + rz * Math.sin(a); const nx = -Math.cos(a) / rx, nz = Math.sin(a) / rz, nl = Math.hypot(nx, nz), ux = nx / nl, uz = nz / nl;
+      for (const [o, dy] of [[0, -0.012], [0, 0.012], [0.0032, 0.012], [0.0032, -0.012]]) pos.push(px + ux * o, y + dy, pz + uz * o); }
+    for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) { const a0 = i * 4 + k, b0 = i * 4 + (k + 1) % 4, a1 = (i + 1) * 4 + k, b1 = (i + 1) * 4 + (k + 1) % 4; idx.push(a0, a1, b0, b0, a1, b1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); web.side = THREE.DoubleSide; h.add(new THREE.Mesh(g, web));
+    const bk = new THREE.Mesh(new RoundedBoxGeometry(0.014, 0.03, 0.018, 1, 0.002), screw); bk.position.set(cx + rx * 0.35, y, cz + rz + 0.004); h.add(bk); };
+  strap(D.top - 0.004); strap(D.top - 0.072);
+}
 function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.traverse((m) => { if (m.isMesh) { m.material.color.setHex(c); if (rough) m.material.roughness = rough; } });
   if (pv.gloveK !== LO.gloves + LO.uniform) { pv.gloveK = LO.gloves + LO.uniform; const U = UNIFORMS[LO.uniform] || UNIFORMS.ranger; uniformRig(pv.rig, GLOVES[LO.gloves] ?? GLOVES.black, U); for (const k of ['pants', 'pantsFlap']) PVM[k].color.setHex(U[3]).multiplyScalar(0.9); /* pocket layers read a touch darker (double fabric, self-shadow) */ for (const k of ['sleeve', 'sleeveFlap', 'velcro']) PVM[k].color.setHex(U[2]); if (pv.ears) pv.ears.color.setHex(0x2b2c29); }
   if (pv.gunK !== LO.primary) { if (pv.gun) pv.gun.removeFromParent(); pv.gunK = LO.primary; pv.gunBB = null; pv.gun = previewGun(LO.primary); if (pv.gun) pv.rig.add(pv.gun); }
   if (pv.sideK !== LO.side) { if (pv.holster) pv.holster.removeFromParent(); pv.sideK = LO.side; pv.holster = null; const p = previewGun(LO.side); const th = pv.B.thighR; if (p && th) { // belt holster on the right hip: muzzle down, slide forward, grip up and back
-      const h = new THREE.Group(); const hm = new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.7 }); const body = new THREE.Mesh(new RoundedBoxGeometry(0.04, 0.16, 0.075, 2, 0.006), hm); body.position.set(0, -0.06, 0.005); h.add(body);
+      const h = new THREE.Group(); buildHolster(h, LO.side); /* gear: kydex duty holster moulded to this sidearm (was one generic box both pistols stuck out of) */
       p.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); h.add(p);
       pv.rig.add(h); h.position.set(-0.215, 0.83, -0.005); pv.rig.updateMatrixWorld(true); th.attach(h); pv.holster = h; } }
   tint(pv.carrier, COLORS[LO.armor][1], 0.85); tint(pv.back, COLORS[LO.armor][1], 0.9); tint(pv.helmet, COLORS[LO.helmet][1], 0.5);
@@ -365,7 +406,7 @@ function shotgunDetail(B, s, gun, res) { const ms = []; gun.traverse((m) => { le
 function drawPreview(dt) { if (!pv || $('cust').classList.contains('hidden')) return; const { r, cv, cam } = pv; const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   pv.t += dt; pv.mixer.update(dt); pv.rig.rotation.y = pv.yaw ?? Math.sin(pv.t * 0.4) * 0.6; /* pv.yaw: test/turntable override */ pv.rig.updateMatrixWorld(true);
   const g = pv.gun, B = pv.B, H = GRIPS[pv.gunK]; if (g && H) { // low ready: stock under the right arm, muzzle down-left in front of the legs; the gun is parented to the body, the arms are solved onto it every frame
-    if (pv.gunK === 'shotgun') { // port arms: the long pump gun diagonal across the chest, right hand on the grip at the belt, left hand on the forend by the left shoulder, muzzle up-left
+    if (pv.gunK === 'shotgun' && pv.portArms) { // port arms: the long pump gun diagonal across the chest, right hand on the grip at the belt, left hand on the forend by the left shoulder, muzzle up-left
       if (!pv.portQ) { const d = new THREE.Vector3(0.49, 0.82, 0.27).normalize(); const q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); let best = -9, bq = q0; for (let a = 0; a < 6.283; a += 0.05) { const q = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); if (up.z > best) { best = up.z; bq = q; } } pv.portQ = bq; }
       g.quaternion.copy(pv.portQ); g.position.set(-0.1, 1.12, 0.22).sub(new THREE.Vector3(...H.R.p).applyQuaternion(g.quaternion)); } // right wrist low by the right hip, muzzle up past the left shoulder
     else { if (!pv.lowQ) { const d = new THREE.Vector3(0.75, -0.32, 0.58).normalize(); const q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); let best = -9; for (let a = 0; a < 6.283; a += 0.05) { const q = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); const sc = up.y + 0.25 * up.z; if (sc > best) { best = sc; pv.lowQ = q; } } }
