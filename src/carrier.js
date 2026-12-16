@@ -17,46 +17,49 @@ function carrierMat(molle, fp) { const m = new THREE.MeshStandardMaterial({ colo
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + GRAIN);
     if (fp) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.5; /* look-down: minimum ambient, the carrier is never pure black */').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + NEAR_LIGHT); };
   m.customProgramCacheKey = () => 'carrier17' + (molle ? 'm' : 'p') + (fp ? 'f' : 'c'); return m; }
-export function buildCarrier(hex, { fp = false } = {}) {
+export function buildCarrier(hex, { fp = false } = {}) { const cust = !fp;
   const parts = { plain: [], molle: [] }; const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
   const add = (geo, x, y, z, rx, ry, rz, tone, kind = 'plain', col = null) => { geo = geo.index ? geo.toNonIndexed() : geo; if (kind === 'molle') { /* box-project UVs from the pre-transform position + normal, one tile = 10 cm */ const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v; if (az >= ax && az >= ay) { u = p.getX(i); v = p.getY(i); } else if (ax >= ay) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getZ(i); } uv[i * 2] = u * 10; uv[i * 2 + 1] = v * 10; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } else geo.deleteAttribute('uv');
-    E.set(rx || 0, ry || 0, rz || 0); Q.setFromEuler(E); M.compose(new THREE.Vector3(x, y, z), Q, S1); geo.applyMatrix4(M); geo.userData = { tone, col }; parts[kind].push(geo); return geo; };
+    E.set(rx || 0, ry || 0, rz || 0); Q.setFromEuler(E); M.compose(new THREE.Vector3(x, y, z), Q, S1); geo.applyMatrix4(M); geo.userData = { tone: 1 + (tone - 1) * (cust ? 1.8 : 1.5), col }; parts[kind].push(geo); return geo; };
   const bx = (w, h, d, x, y, z, tone, kind, rx, ry, rz, r = 0, col = null) => add(r > 0 ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, tone, kind, col);
   const cyl = (rt, rb, h, x, y, z, rx, ry, rz, tone, col) => add(new THREE.CylinderGeometry(rt, rb, h, 8, 1), x, y, z, rx, ry, rz, tone, 'plain', col);
-  // ---- front panel (hard-plate bag) tilted with the chest, MOLLE grid on its face
-  const FZ = 0.138, FR = 0.14; // chest front surface z at y=0, panel tilt
-  bx(0.27, 0.3, 0.026, 0, -0.04, FZ + 0.006, 1.0, 'molle', FR, 0, 0, 0.004);
-  bx(0.285, 0.012, 0.03, 0, 0.113, FZ + 0.015, 0.8, 'plain', FR, 0, 0, 0.004); /* piped top edge */
+  // ---- r17b: everything is placed in the final frame (y up from the spine003 bone). Sternal notch ~ +0.18, collarbones just under it: the front plate bag runs +0.165 (top, just under the collarbones) to -0.125,
+  // the mag placard sits on its lower half, the admin pouch on the upper chest, the cummerbund wraps the lower ribs (-0.26..-0.06). Customize measures the leaning rig (bone frame), FP the upright body.
+  const YC = 0.02, FZ = cust ? 0.131 : 0.157, FR = cust ? -0.12 : -0.03, TF = Math.tan(FR); const fz = (y, k) => FZ + k + (y - YC) * TF; /* panel-relative z that follows the tilt */
+  bx(0.27, 0.29, 0.026, 0, YC, fz(YC, 0.006), 1.0, 'molle', FR, 0, 0, 0.004);
+  bx(0.285, 0.012, 0.03, 0, 0.165, fz(0.165, 0.015), 0.8, 'plain', FR, 0, 0, 0.004); /* piped top edge */
   // ---- mag placard: three open-top rifle mag pouches, the polymer mags show over the top, bungee retention across each mouth
-  const PY = -0.098, PZ = FZ + 0.03 - 0.012; const magTone = [0.9, 1.0, 0.95];
+  const PY = -0.038; const PZ = (y) => fz(y, 0.018); const magTone = [0.9, 1.0, 0.95];
   for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.082, t = magTone[i];
-    bx(0.077, 0.135, 0.044, x, PY, PZ + 0.014, 1.0 + (i - 1) * 0.05, 'molle', FR, 0, 0, 0.006); /* pouch body (MOLLE sides) */
-    bx(0.058, 0.026, 0.032, x, PY + 0.079, PZ + 0.0165 + 0.011, 1, 'plain', FR, 0, 0, 0.004, 0x1e1f20); /* the mag's polymer top, black */
-    bx(0.05, 0.006, 0.026, x, PY + 0.093, PZ + 0.0172 + 0.011, 1, 'plain', FR, 0, 0, 0.002, 0x2a2b2c); /* feed lips / follower */
-    bx(0.071, 0.012, 0.007, x, PY + 0.056, PZ + 0.0395 + 0.011, 0.6, 'plain', FR, 0, 0, 0.002, 0x181919); /* bungee shock-cord retention across the mouth */
-    bx(0.014, 0.038, 0.004, x + 0.0, PY + 0.024, PZ + 0.0495 + 0.011, 0.7, 'plain', FR, 0, 0, 0.0015); /* pull tab / drain tab */ }
-  bx(0.255, 0.014, 0.012, 0, PY - 0.07, PZ + 0.008 + 0.006, 0.85, 'plain', FR, 0, 0, 0.003); /* placard bottom hem */
+    bx(0.077, 0.135, 0.044, x, PY, PZ(PY) + 0.014, 1.0 + (i - 1) * 0.05 + (cust ? 0.3 : 0.12), 'molle', FR, 0, 0, 0.006); /* pouch body (MOLLE sides) */
+    bx(0.058, 0.026, 0.032, x, PY + 0.079, PZ(PY + 0.079) + 0.0275, 1, 'plain', FR, 0, 0, 0.004, 0x1e1f20); /* the mag's polymer top, black */
+    bx(0.05, 0.006, 0.026, x, PY + 0.093, PZ(PY + 0.093) + 0.0282, 1, 'plain', FR, 0, 0, 0.002, 0x2a2b2c); /* feed lips / follower */
+    bx(0.071, 0.012, 0.007, x, PY + 0.056, PZ(PY + 0.056) + 0.0505, 0.6, 'plain', FR, 0, 0, 0.002, 0x181919); /* bungee shock-cord retention across the mouth */
+    bx(0.014, 0.038, 0.004, x, PY + 0.024, PZ(PY + 0.024) + 0.0605, 0.7 + t * 0.2, 'plain', FR, 0, 0, 0.0015); /* pull tab / drain tab */ }
+  bx(0.255, 0.014, 0.012, 0, PY - 0.07, PZ(PY - 0.07) + 0.014, 0.85, 'plain', FR, 0, 0, 0.003); /* placard bottom hem */
   // ---- admin pouch (flat, velcro flap) across the upper chest, sticker-patch panel
-  bx(0.17, 0.085, 0.016, 0, 0.062, FZ + 0.0345 + 0.006, 1.05, 'plain', FR, 0, 0, 0.004); bx(0.17, 0.034, 0.008, 0, 0.088, FZ + 0.044 + 0.006, 0.88, 'plain', FR, 0, 0, 0.003); /* flap */
-  bx(0.05, 0.02, 0.003, -0.045, 0.062, FZ + 0.05 + 0.006, 1.5, 'plain', FR, 0, 0, 0.0008, 0x2c2d2a); /* velcro patch */
-  // ---- radio pouch on the left side (+x) with the radio and a stub antenna
-  bx(0.062, 0.15, 0.056, 0.185, -0.058, 0.068, 1.0, 'molle', 0, 0.12, 0, 0.007); bx(0.052, 0.045, 0.04, 0.186, 0.033, 0.068, 1, 'plain', 0, 0.12, 0, 0.004, 0x1c1d1e);
-  cyl(0.0042, 0.0034, 0.1, 0.198, 0.085, 0.06, -0.08, 0, -0.1, 1, 0x121313); bx(0.012, 0.012, 0.01, 0.168, 0.024, 0.076, 1, 'plain', 0, 0.12, 0, 0.002, 0x2a2b2b); /* antenna + PTT knob */
-  // ---- cummerbund following the measured torso (y local: [-0.19, -0.03]); superelliptic ring with outward offset
-  const prof = [[-0.2, 0.120, -0.092, 0.150], [-0.15, 0.110, -0.105, 0.146], [-0.1, 0.113, -0.128, 0.150], [-0.05, 0.118, -0.150, 0.160], [-0.02, 0.125, -0.162, 0.168]]; const NS = 30, ring = [], idx = [];
+  bx(0.17, 0.075, 0.016, 0, 0.108, fz(0.108, 0.0405), 1.1, 'plain', FR, 0, 0, 0.004); bx(0.17, 0.032, 0.008, 0, 0.13, fz(0.13, 0.05), 0.92, 'plain', FR, 0, 0, 0.003); /* flap */
+  bx(0.05, 0.02, 0.003, -0.045, 0.108, fz(0.108, 0.056), 1.5, 'plain', FR, 0, 0, 0.0008, 0x2c2d2a); /* velcro patch */
+  // ---- cummerbund profile (y, front z, back z, half width) per mode: measured on the body, front/back centre line
+  const prof = cust ? [[-0.27, 0.215, -0.02, 0.152], [-0.2, 0.179, -0.031, 0.142], [-0.15, 0.153, -0.06, 0.138], [-0.1, 0.133, -0.11, 0.138], [-0.05, 0.123, -0.126, 0.145]]
+                    : [[-0.27, 0.126, -0.125, 0.155], [-0.2, 0.107, -0.094, 0.145], [-0.15, 0.102, -0.095, 0.14], [-0.1, 0.109, -0.126, 0.138], [-0.05, 0.115, -0.128, 0.15]];
   const lerpP = (y) => { for (let i = 0; i < prof.length - 1; i++) if (y <= prof[i + 1][0]) { const t = (y - prof[i][0]) / (prof[i + 1][0] - prof[i][0]); return prof[i].map((v, k) => v + (prof[i + 1][k] - v) * t); } return prof[prof.length - 1]; };
-  const ys = [-0.195, -0.15, -0.105, -0.06, -0.025], off = 0.013; const pos = [], uvs = [];
+  // ---- radio pouch on the left side of the cummerbund (+x) with the radio and a stub antenna
+  const RYc = -0.15, rp = lerpP(RYc), RX = rp[3] + 0.046, RZ = (rp[1] + rp[2]) / 2 + 0.02;
+  bx(0.062, 0.15, 0.056, RX, RYc, RZ, 1.1, 'molle', 0, 0.12, 0, 0.007); bx(0.052, 0.045, 0.04, RX + 0.001, RYc + 0.091, RZ, 1, 'plain', 0, 0.12, 0, 0.004, 0x1c1d1e);
+  cyl(0.0042, 0.0034, 0.1, RX + 0.012, RYc + 0.143, RZ - 0.008, -0.08, 0, -0.1, 1, 0x121313); bx(0.012, 0.012, 0.01, RX - 0.017, RYc + 0.082, RZ + 0.008, 1, 'plain', 0, 0.12, 0, 0.002, 0x2a2b2b); /* antenna + PTT knob */
+  // ---- cummerbund following the measured torso: superelliptic ring with outward offset
+  const NS = 30, ring = [], idx = []; const ys = [-0.26, -0.21, -0.16, -0.11, -0.06], off = 0.013; const pos = [], uvs = [];
   for (let r = 0; r < ys.length; r++) { const [, zf, zb, hw] = lerpP(ys[r]); const cz = (zf + zb) / 2, az = (zf - zb) / 2 + off, ax = hw + off; for (let k = 0; k <= NS; k++) { const a = (k / NS) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 2 / 2.6; const x = ax * Math.sign(c) * Math.pow(Math.abs(c), e), z = cz + az * Math.sign(s) * Math.pow(Math.abs(s), e); pos.push(x, ys[r], z); uvs.push((k / NS) * 0.9 * 4, ys[r] * 10); } }
   for (let r = 0; r < ys.length - 1; r++) for (let k = 0; k < NS; k++) { const a = r * (NS + 1) + k, b = a + 1, c = a + NS + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); rg.setIndex(idx); rg.computeVertexNormals(); { const rn = rg.toNonIndexed(); rn.userData = { tone: 0.98 }; parts.molle.push(rn); }
-  bx(0.05, 0.12, 0.03, 0.158, -0.105, 0.045, 0.8, 'plain', 0, 0.55, 0, 0.004); bx(0.05, 0.12, 0.03, -0.158, -0.105, 0.045, 0.8, 'plain', 0, -0.55, 0, 0.004); /* front elastic tabs where the cummerbund meets the panel */
-  bx(0.008, 0.026, 0.01, 0.176, -0.09, -0.02, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); bx(0.008, 0.026, 0.01, 0.176, -0.12, -0.02, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); /* side-release buckle */
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); rg.setIndex(idx); rg.computeVertexNormals(); { const rn = rg.toNonIndexed(); rn.userData = { tone: cust ? 1.12 : 0.98 }; parts.molle.push(rn); }
+  { const p0 = lerpP(-0.14), tx = p0[3] * 0.62 + 0.012, tz = p0[1] * 0.78 + 0.01; bx(0.05, 0.12, 0.03, tx, -0.14, tz, 0.8, 'plain', 0, 0.55, 0, 0.004); bx(0.05, 0.12, 0.03, -tx, -0.14, tz, 0.8, 'plain', 0, -0.55, 0, 0.004); } /* front elastic tabs where the cummerbund meets the panel */
+  { const pb = lerpP(-0.19), bxx = pb[3] + off + 0.006, bz = (pb[1] + pb[2]) / 2 - 0.02; bx(0.008, 0.026, 0.01, bxx, -0.17, bz, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); bx(0.008, 0.026, 0.01, bxx, -0.2, bz, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); } /* side-release buckle */
   // ---- shoulder straps (front panel top -> over the shoulder -> rear panel top), padded; each leg is a box oriented along its segment
   const seg = (P, Q, w, t, tone) => { const d = new THREE.Vector3().subVectors(Q, P), L = d.length(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); const e = new THREE.Euler().setFromQuaternion(q); const c = new THREE.Vector3().addVectors(P, Q).multiplyScalar(0.5); bx(w, t, L + 0.006, c.x, c.y, c.z, tone, 'plain', e.x, e.y, e.z, 0.003); };
-  for (const sx of [-1, 1]) { const X = sx * 0.1; const P0 = new THREE.Vector3(sx * 0.085, 0.1, 0.152), P1 = new THREE.Vector3(X, 0.148, 0.03), P2 = new THREE.Vector3(X, 0.152, -0.1), P3 = new THREE.Vector3(sx * 0.085, 0.105, -0.205); seg(P0, P1, 0.04, 0.01, 0.72); seg(P1, P2, 0.044, 0.012, 0.78); seg(P2, P3, 0.04, 0.01, 0.72); }
+  const SY = cust ? 0.19 : 0.2; for (const sx of [-1, 1]) { const X = sx * (cust ? 0.1 : 0.108); const P0 = new THREE.Vector3(sx * 0.088, 0.16, fz(0.16, 0.012)), P1 = new THREE.Vector3(X, SY, 0.03), P2 = new THREE.Vector3(X, SY, -0.1), P3 = new THREE.Vector3(sx * 0.088, 0.16, -0.205); const sT = cust ? 1 : 0.62; seg(P0, P1, 0.04, 0.01, 0.72 * sT); seg(P1, P2, 0.044, 0.012, 0.78 * sT); seg(P2, P3, 0.04, 0.01, 0.72 * sT); }
   // ---- rear panel + drag handle
-  bx(0.265, 0.285, 0.026, 0, -0.03, -0.152, 0.95, 'molle', -0.25, 0, 0, 0.004); bx(0.1, 0.016, 0.014, 0, 0.11, -0.196, 0.6, 'plain', -0.25, 0, 0, 0.004);
-  // ---- merge
+  bx(0.265, 0.285, 0.026, 0, 0.03, -0.152, 0.95, 'molle', -0.25, 0, 0, 0.004); bx(0.1, 0.016, 0.014, 0, 0.17, -0.2, 0.6, 'plain', -0.25, 0, 0, 0.004);
   const g = new THREE.Group(); g.name = 'carrier17'; const meshes = []; const base = new THREE.Color(hex);
   for (const kind of ['plain', 'molle']) { const list = parts[kind]; let n = 0; for (const p of list) n += p.attributes.position.count; if (!n) continue; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), C = new Float32Array(n * 3), T = new Float32Array(n), K = new Float32Array(n * 3); let o = 0;
     for (const p of list) { const c = p.attributes.position.count; P.set(p.attributes.position.array, o * 3); N.set(p.attributes.normal.array, o * 3); if (p.attributes.uv) U.set(p.attributes.uv.array, o * 2); const ud = p.userData || { tone: 1 }; const cc = ud.col != null ? new THREE.Color(ud.col) : null; for (let i = 0; i < c; i++) { T[o + i] = ud.tone ?? 1; if (cc) { K[(o + i) * 3] = cc.r; K[(o + i) * 3 + 1] = cc.g; K[(o + i) * 3 + 2] = cc.b; } else K[(o + i) * 3] = -1; } o += c; }

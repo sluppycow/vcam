@@ -20,7 +20,7 @@ export class FPBody {
   set visible(v) { this.o.visible = v; if (this.carrier) this.carrier.visible = v; }
   get visible() { return this.o.visible; }
   update(P, dt = 0.016) { const o = this.o; const fwd = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); const rgt = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-    o.position.set(P.pos.x, -P.crouch * 0.5, P.pos.z).addScaledVector(fwd, -0.13).addScaledVector(rgt, P.leanAmt * 0.6); o.rotation.set(0, P.yaw + Math.PI, 0);
+    o.position.set(P.pos.x, -P.crouch * 0.5, P.pos.z).addScaledVector(fwd, -0.19).addScaledVector(rgt, P.leanAmt * 0.6); o.rotation.set(0, P.yaw + Math.PI, 0);
     const w = (n, t) => { const a = this.acts[n]; if (a) a.weight += (t - a.weight) * Math.min(1, dt * 8); }; const cr = P.crouch > 0.5; w('Crouch_Idle_Loop', cr ? 1 : 0); w('Walk_Loop', !cr && P.moving ? 1 : 0); w('Idle_Loop', !cr && !P.moving ? 1 : 0);
     if (cr) o.position.y = 0; this.mx.update(dt); o.updateMatrixWorld(true);
     if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0); } }
