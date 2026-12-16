@@ -3,7 +3,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, pbr, addBox } from './state.js';
 import { AU } from './audio.js';
 import { buildBearCat, flashPattern } from './vehicles.js';
-import { cloneRig, tintRig, twoBoneIK, aimBoneTo, measureHand, orientHand, curl } from './fparms.js';
+import { cloneRig, tintRig, twoBoneIK, aimBoneTo, measureHand, orientHand, curl, resetBones } from './fparms.js';
 const END_X = -3, Z = 22.5, START_X = 30, DRIVE = 6.2, T_END = 9.6;
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 export class Intro {
@@ -27,19 +27,31 @@ export class Intro {
       for (const x of [-2, -1.6, -0.75, -0.35, 0.35, 0.75, 1.6, 2]) add(new THREE.BoxGeometry(0.04, 1.85, 0.04), inner, x, 1.45, s * 1.03, I); }
     add(new THREE.BoxGeometry(0.04, 1.9, 2.1), inner, -2.4, 1.45, 0, I);
     const grab = new THREE.MeshStandardMaterial({ color: 0x8a8c8e, metalness: 1, roughness: 0.3 }); for (const s of [-1, 1]) { const rr = add(new THREE.CylinderGeometry(0.015, 0.015, 4.2), grab, 0, 2.25, s * 0.6, I); rr.rotation.z = Math.PI / 2; }
-    // rear doors (hinged at the rear corners)
-    this.doors = []; for (const s of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(2.95, 0.6, s * 1.19); g.add(piv); const d = add(new THREE.BoxGeometry(0.08, 2.0, 1.18), outer, 0, 1.0, -s * 0.59, piv); add(new THREE.BoxGeometry(0.02, 0.16, 0.30), win, 0.05, 1.45, -s * 0.59, piv);
-      add(new THREE.BoxGeometry(0.03, 0.08, 0.26), new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.6 }), 0.05, 0.95, -s * 0.95, piv); // handle
-      for (const yy of [0.25, 1.8]) add(new THREE.BoxGeometry(0.03, 0.10, 0.10), new THREE.MeshStandardMaterial({ color: 0x111212, metalness: 0.6, roughness: 0.5 }), 0.05, yy, -s * 1.1, piv); // hinges
-      const dm = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), new THREE.MeshStandardMaterial({ map: bc.userData.mats.rear.map, transparent: true, roughness: 0.4 })); dm.rotation.y = Math.PI / 2; dm.position.set(0.045, 1.0, -s * 0.59); piv.add(dm);
-      add(new THREE.TorusGeometry(0.085, 0.022, 5, 14), new THREE.MeshStandardMaterial({ color: 0x121314, roughness: 0.7 }), 0.05, 1.25, -s * 0.59, piv).rotation.y = Math.PI / 2; this.doors.push({ piv, s }); }
+    // rear doors (hinged at the rear corners): raised armour panel, ballistic window in a bezel, barrel hinges, latch rod, grab handle
+    const dkM = new THREE.MeshStandardMaterial({ color: 0x111212, metalness: 0.6, roughness: 0.5 }), trimM = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.6 }), chM = new THREE.MeshStandardMaterial({ color: 0x8a8e92, metalness: 1, roughness: 0.32 });
+    this.doors = []; for (const s of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(2.95, 0.6, s * 1.19); g.add(piv); const cz = -s * 0.59;
+      add(new THREE.BoxGeometry(0.08, 2.0, 1.18), outer, 0, 1.0, cz, piv);
+      add(new THREE.BoxGeometry(0.02, 1.80, 1.0), outer, 0.05, 1.0, cz, piv); // raised panel
+      for (const yy of [0.45, 1.05]) add(new THREE.BoxGeometry(0.012, 0.014, 0.98), trimM, 0.062, yy, cz, piv); // plate seams
+      add(new THREE.BoxGeometry(0.035, 0.42, 0.52), trimM, 0.07, 1.55, cz, piv); add(new THREE.BoxGeometry(0.02, 0.31, 0.43), win, 0.09, 1.55, cz, piv); // ballistic window + bezel
+      for (const [dy, dz] of [[-0.2, -0.22], [-0.2, 0.22], [0.2, -0.22], [0.2, 0.22]]) { const bolt = add(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6), chM, 0.092, 1.55 + dy, cz + dz, piv); bolt.rotation.z = Math.PI / 2; }
+      for (const yy of [0.22, 1.0, 1.78]) { const bar = add(new THREE.CylinderGeometry(0.034, 0.034, 0.24, 10), dkM, 0.06, yy, -s * 0.03, piv); add(new THREE.BoxGeometry(0.02, 0.2, 0.2), dkM, 0.054, yy, -s * 0.14, piv); } // barrel hinges + leaves
+      const rod = add(new THREE.CylinderGeometry(0.014, 0.014, 0.9, 8), chM, 0.115, 0.95, -s * 1.02, piv); for (const yy of [0.58, 1.32]) add(new THREE.BoxGeometry(0.06, 0.04, 0.04), dkM, 0.09, yy, -s * 1.02, piv); // latch rod
+      add(new THREE.BoxGeometry(0.05, 0.10, 0.07), dkM, 0.09, 0.95, -s * 1.02, piv); // latch handle
+      const dm = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), new THREE.MeshStandardMaterial({ map: bc.userData.mats.rear.map, transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 })); dm.rotation.y = Math.PI / 2; dm.position.set(0.064, 0.82, cz); piv.add(dm);
+      this.doors.push({ piv, s }); }
     // dome light + strobes
     add(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false }), 0.2, 2.33, 0, I);
-    this.dome = new THREE.PointLight(0xff2a18, 3.2, 6, 1.6); this.dome.position.set(0.2, 2.2, 0); g.add(this.dome);
+    this.dome = new THREE.PointLight(0xff2a18, 2.0, 6, 1.6); this.dome.position.set(0.2, 2.2, 0); g.add(this.dome);
     this.strobe = new THREE.PointLight(0xff1020, 0, 7, 1.6); this.strobe.position.set(-1.4, 2.0, 0); g.add(this.strobe);
-    this.fill = new THREE.PointLight(0x9fb4d8, 1.6, 5.5, 1.5); this.fill.position.set(0.1, 2.25, 0.2); g.add(this.fill);
+    this.fill = new THREE.PointLight(0x9fb4d8, 1.4, 5.5, 1.5); this.fill.position.set(0.1, 2.25, 0.2); g.add(this.fill);
+    // dim, believable cabin light: two white LED ceiling strips, a lit cab pass-through window with dash glow, and a little spill from the open rear
+    const led = new THREE.MeshBasicMaterial({ color: 0x8c887e, toneMapped: false }); for (const x of [-1.0, 1.1]) for (const z of [-0.45, 0.45]) add(new THREE.BoxGeometry(1.1, 0.02, 0.05), led, x, 2.355, z, I);
+    this.leds = [-1.0, 1.1].map((x) => { const l = new THREE.PointLight(0xe6e2d6, 1.5, 5.2, 1.5); l.position.set(x, 2.2, 0); g.add(l); return l; });
+    add(new THREE.BoxGeometry(0.02, 0.42, 0.9), new THREE.MeshBasicMaterial({ color: 0x3a6f95, toneMapped: false }), -2.37, 1.75, 0, I);
+    this.dash = new THREE.PointLight(0x4a8cc0, 1.4, 4.6, 1.5); this.dash.position.set(-2.0, 1.6, 0); g.add(this.dash);
     // two matte-black SF teammates on the opposite bench
-    this.mates = []; if (A.models.agent_rig) for (const [x, ph] of [[-1.05, 0], [0.55, 2]]) { const { o, B } = cloneRig(); tintRig(o, 0x141516, 0x18191b, { shadow: true }); g.add(o);
+    this.mates = []; if (A.models.agent_rig) for (const [x, ph] of [[-1.05, 0], [0.55, 2]]) { const { o, B } = cloneRig(); tintRig(o, 0x141516, 0x18191b, { shadow: true }); o.traverse((q) => { if (q.isSkinnedMesh && q.material) { q.material = new THREE.MeshLambertMaterial({ color: 0x25272b }); q.castShadow = false; } }); /* matte fabric: no pale specular sheen on the black kit */ g.add(o);
       // seated on the north bench: pelvis on the bench top, thighs forward, knees ~90 deg, boots flat on the floor
       const benchTop = 0.99, edgeZ = -0.53; o.position.set(x, 0, -0.84); o.updateMatrixWorld(true); const hip = B.hips.getWorldPosition(new THREE.Vector3()); g.worldToLocal(hip); o.position.y = benchTop + 0.09 - hip.y; o.updateMatrixWorld(true);
       B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); B.head && B.head.rotateX(0.12 + ph * 0.02); o.updateMatrixWorld(true);
@@ -53,6 +65,7 @@ export class Intro {
       o.updateMatrixWorld(true);
       const fit = (name, w, col, bone, off) => { const s = A.models[name]; if (!s || !bone) return null; const c = s.scene.clone(true); c.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(c); wr.scale.setScalar(w / sz.x); const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); wr.position.copy(p).add(new THREE.Vector3(...off)); wr.rotation.x = -0.1; g.add(wr); return wr; };
       this.mates.push({ m: o, B, carrier: fit('gear_carrier', 0.47, 0x17181a, B.spine003, [0, -0.1, 0.03]), helmet: fit('gear_helmet', 0.27, 0x141516, B.head, [0, 0.12, 0.01]), gun, ph: Math.random() * 6 }); }
+    this.crew = this.mates[1] || null; if (this.crew) this.crew.x0 = 0.55; this.exitPath = [[0.55, -0.84], [1.25, -0.5], [2.75, -0.3], [3.7, -0.7], [4.8, -3.0], [5.6, -6.2]];
     addBox(END_X - 3.3, Z - 1.35, END_X + 3.1, Z + 1.35, 2.7);
     this.hide = [G.arsenal && G.arsenal.root, G.fpbody, G.brim].filter(Boolean); for (const o of this.hide) o.visible = false;
     document.body.classList.add('intro');
@@ -67,7 +80,19 @@ export class Intro {
     const sg = this.siren = ctx.createGain(); sg.gain.value = 0.0001; so.connect(sl); sl.connect(sg); sg.connect(AU.master); so.start(); this.oscs.push(so); this.sirenOsc = so; sg.gain.setTargetAtTime(0.05, ctx.currentTime, 0.8);
     setTimeout(() => { if (this.done) return; AU.play('mc_squelch', { vol: 0.5, dur: 0.5 }); const l = 'All units, 2-11 in progress, Quik Stop on 4th. Multiple masked suspects, armed. Hostages inside. SF-04, breaching in 5.'; window.UI && UI.sub('DISPATCH: "' + l + '"', 6); AU.speak(l, { rate: 1.15, pitch: 0.85 }); }, 700); }
   stopAudio(fast) { const ctx = AU.ctx; if (!ctx || !this.eng) return; const tc = fast ? 0.05 : 0.6; this.eng.gain.setTargetAtTime(0.0001, ctx.currentTime, tc); this.tire.gain.setTargetAtTime(0.0001, ctx.currentTime, tc * 0.5); if (this.siren) this.siren.gain.setTargetAtTime(fast ? 0.0001 : 0.035, ctx.currentTime, tc); setTimeout(() => { for (const o of this.oscs) try { o.stop(); } catch (e) {} }, 3000); }
-  skip() { if (this.done) return; this.t = T_END; this.update(0); }
+  skip() { if (this.done) return; this.skipped = true; this.t = T_END; this.update(0); }
+  // one teammate stands up once the doors are open and jogs out ahead of the camera (the camera has turned away by then, so the pose swap is not seen)
+  startExit(m) { const o = m.m, B = m.B; resetBones(Object.values(B)); o.rotation.y = Math.PI / 2; o.position.set(m.x0, 0, -0.84); const clip = THREE.AnimationClip.findByName(A.models.agent_rig.animations, 'Jog_Fwd_Loop'); m.mixer = new THREE.AnimationMixer(o); if (clip) m.mixer.clipAction(clip).play(); m.mixer.update(0); o.updateMatrixWorld(true); const g = this.truck;
+    const stick = (obj, bone, off, q) => { if (!obj || !bone) return; const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); obj.position.copy(p).add(off); obj.quaternion.copy(q); bone.attach(obj); };
+    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.1);
+    stick(m.carrier, B.spine003, new THREE.Vector3(0.03, -0.1, 0), qy.clone().multiply(qx)); stick(m.helmet, B.head, new THREE.Vector3(0.01, 0.12, 0), qy.clone().multiply(qx));
+    if (m.gun) { const gq = m.gun.quaternion.clone(); const gp = new THREE.Vector3(0.02, 1.27, 0.31).applyQuaternion(qy).add(new THREE.Vector3(m.x0, 0, -0.84)); m.gun.position.copy(gp); m.gun.quaternion.copy(qy.clone().multiply(gq)); m.gun.visible = true; B.spine003.attach(m.gun); }
+    m.d = 0; m.out = true; }
+  // after the cutscene ends he keeps jogging towards the cruiser for a few more seconds (driven from his own render callback), then drops out of the scene
+  runOn(m) { let last = performance.now(); const body = []; m.m.traverse((q) => { if (q.isSkinnedMesh) body.push(q); }); const P = this.exitPath; let tot = 0; for (let i = 0; i < P.length - 1; i++) tot += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+    body[0].onBeforeRender = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (!m.out) return; this.stepExit(m, dt); if (m.d >= tot - 0.05) { m.out = false; m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; } }; }
+  stepExit(m, dt) { if (!m.out) return; const P = this.exitPath; m.d += dt * 2.2; let d = m.d, i = 0; while (i < P.length - 2 && d > Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])) { d -= Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); i++; }
+    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = Math.min(1, d / L); m.m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); const want = Math.atan2(b[0] - a[0], b[1] - a[1]); let dy = want - m.m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.m.rotation.y += dy * Math.min(1, dt * 7); m.mixer.update(dt); }
   update(dt) {
     if (this.done) return true; this.t += dt; const t = this.t; const cam = G.camera; const g = this.truck;
     const k = ease(t / DRIVE); const x = START_X + (END_X - START_X) * k; g.position.x = x; const moving = t < DRIVE; const sp = moving ? (1 - t / DRIVE) : 0;
@@ -77,7 +102,8 @@ export class Intro {
     this.lb.r.color.setHex(0); this.lb.b.color.setHex(0); this.strobe.color.setHex(ph ? 0xff1020 : 0x1840ff); this.strobe.intensity = 1.2 + 4.0 * Math.max(fl, fr);
     if (this.roofLight) { this.roofLight.color.setHex(ph ? 0xff1020 : 0x1840ff); this.roofLight.intensity = 30 * Math.max(fl, fr); }
     if (this.sirenOsc && AU.ctx) { const now = AU.ctx.currentTime; let f; if (moving) { const u = (t % 3.6) / 3.6; f = 600 + 800 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } else { const u = (t % 0.42) / 0.42; f = 700 + 750 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } this.sirenOsc.frequency.setTargetAtTime(f, now, 0.02); }
-    for (const m of this.mates) { const bb = moving ? Math.sin(t * 9 + m.ph) * 0.004 : 0; m.m.position.x += 0; m.m.rotation.z = bb; if (m.gun) m.gun.rotation.z += 0; }
+    if (this.crew && !this.skipped && !this.crew.out && t > DRIVE + 0.95) this.startExit(this.crew); if (this.crew && this.crew.out) this.stepExit(this.crew, dt);
+    for (const m of this.mates) { if (m.out) continue; const bb = moving ? Math.sin(t * 9 + m.ph) * 0.004 : 0; m.m.position.x += 0; m.m.rotation.z = bb; if (m.gun) m.gun.rotation.z += 0; }
     // doors
     if (t > DRIVE + 0.35 && !this.clank) { this.clank = true; AU.play('mc_magin1', { vol: 1, rate: 0.5 }); AU.play('fd_barge1', { vol: 0.6, rate: 0.6 }); }
     const dk = ease((t - DRIVE - 0.45) / 0.9); for (const d of this.doors) d.piv.rotation.y = d.s * dk * 1.9;
@@ -104,6 +130,6 @@ export class Intro {
   }
   finish() { this.done = true; G.intro = null; this.truck.position.set(END_X, 0, Z); for (const d of this.doors) d.piv.rotation.y = d.s * 1.9; this.strobe.intensity = 0; this.dome.intensity = 1.2; this.stopAudio(true); if (this.siren && AU.ctx) this.siren.gain.setTargetAtTime(0.0001, AU.ctx.currentTime, 0.05);
     if (this.roofLight) { const rl = this.roofLight; rl.onBeforeRender = () => { const f = flashPattern(performance.now() / 1000); rl.color.setHex(f[0] >= f[1] ? 0xff1020 : 0x1840ff); rl.intensity = 26 * Math.max(f[0], f[1]); }; }
-    for (const m of this.mates) { m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; }
+    for (const m of this.mates) { if (m === this.crew && m.out) { this.runOn(m); continue; } m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; }
     for (const o of this.hide) o.visible = true; document.body.classList.remove('intro'); const P = G.player; if (P) { P.pos.set(END_X + 3.8, 0, Z - 1.0); P.yaw = 0.12; P.pitch = -0.04; } if (G.arsenal) G.arsenal.equipT = 0.45; this.onDone && this.onDone(); }
 }
