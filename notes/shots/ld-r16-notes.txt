@@ -1,0 +1,4 @@
+Round 16 merge checks (iPhone Safari UA, touch, DPR 3, 844x390, LOW, SwiftShader on a loaded box)
+FP check: 29/29, no head verts, no body arm verts, 0 extra arm meshes, 1 view-arm mesh, 0 clipped verts. armInside: shotgun-down 91 (known harmless), carbine crouch-down 2.
+Perf A/B (3 alternated runs, 40 frames each) base b9f61c3 vs merged: forward avg 516/553/480 vs 615/571/559 ms; look-down 272/262/263 vs 330/298/296 ms. Merged ~10-15% slower in software rendering.
+Robber vision: no debug view exists; see ld-ai-los-log.txt (ai-fixes pre-merge numbers).
