@@ -1,0 +1,2 @@
+const base = require('./r17_intro.cjs');
+module.exports = async (c) => { await base(c); console.log(await c.ev(`(()=>{ const G=VCAM.G,c=G.camera; return JSON.stringify({cam:c.position.toArray().map(v=>+v.toFixed(2)), rot:[c.rotation.x,c.rotation.y].map(v=>+v.toFixed(2)), P:VCAM.P.pos.toArray().map(v=>+v.toFixed(2)), yaw:VCAM.P.yaw, pitch:VCAM.P.pitch, ars: G.arsenal&&G.arsenal.root&&G.arsenal.root.visible, equip:G.arsenal&&G.arsenal.equipT, playing:G.playing, fov:c.fov}); })()`)); };
