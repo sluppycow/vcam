@@ -3,6 +3,7 @@ import { G, pbr, model, addBox } from './state.js';
 import { Door } from './doors.js';
 import { AU } from './audio.js';
 import { buildPoliceSUV, drivePoliceLights } from './vehicles.js';
+import { buildGasDetail } from './gasdetail.js';
 const S = () => G.scene;
 function canvasTex(w, h, draw, rep = [1, 1], srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 export function box(w, h, d, mat, x, y, z, { solid = true, col = true, ry = 0, cast = false, parent = null } = {}) {
@@ -89,11 +90,10 @@ export function buildMap(q) {
   const regScr = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), new THREE.MeshBasicMaterial({ color: 0x5aa0c0 })); regScr.position.set(-6.85, 1.32, 0.49); regScr.rotation.y = 0.9; scene.add(regScr);
   // cigarette rack behind counter
   box(0.35, 1.6, 4, pbr('ph_walnut', { rx: 1, ry: 2, color: 0x3a3028 }), -9.8, 1.7, 1.5, { col: false });
-  shelfProducts(-9.62, 1.0, 1.5, 4, 'z', [1.2, 1.55, 1.9, 2.25], 0.07, 0.09, 0.03, low ? 1 : 1.4, 1);
   // gondola aisles
   for (const x of [-2.8, 0.6, 4.0]) gondola(x, -0.5, 6, low);
   // cooler wall (east)
-  coolerWall(9.4, -0.5, 9, low);
+  // cooler wall is built in gasdetail.js (buildCooler)
   // ceiling fluorescents (fixtures)
   const trof = new THREE.MeshStandardMaterial({ color: 0x9a9890, metalness: 0.6, roughness: 0.4 }); for (const x of [-5, 0, 5]) for (const z of [-3, 2]) box(0.6, 0.06, 1.25, trof, x, 2.98, z, { col: false, solid: false });
   const tubeMat = new THREE.MeshBasicMaterial({ color: 0xe8f4ff, toneMapped: false }); G.tubes = [];
@@ -167,6 +167,7 @@ export function buildMap(q) {
   // ambient sound emitters
   G.soundSpots = [['buzz', [-4, 2.8, -0.5], 0.12], ['buzz', [3, 2.8, 2.5], 0.1], ['fs_pipe', [6.7, 2, -11.3], 0.25]];
   G.humSpots = [[[9.4, 1, -0.5], 60, 0.05], [[6.7, 2.2, -13], 50, 0.06]];
+  buildGasDetail({ low, scene, lino, tileCeil, q });
 }
 let _A = null; import('./state.js').then((m) => { _A = m.A; });
 function A_tex(set, m) { return _A && _A.tex[set] ? _A.tex[set][m].clone() : null; }
@@ -184,7 +185,6 @@ function gondola(x, zc, len, low) {
   box(0.08, 1.7, len, m, x, 0.85, zc); box(0.9, 0.12, len, m, x, 0.06, zc, { col: false, solid: false }); addBox(x - 0.45, zc - len / 2, x + 0.45, zc + len / 2, 1.7);
   const lv = [0.12, 0.55, 0.95, 1.35]; for (const y of lv) for (const s of [-1, 1]) box(0.4, 0.025, len, m, x + s * 0.24, y, zc, { col: false, solid: false });
   box(0.92, 1.7, 0.04, m, x, 0.85, zc - len / 2, { col: false }); box(0.92, 1.7, 0.04, m, x, 0.85, zc + len / 2, { col: false });
-  for (const s of [-1, 1]) shelfProducts(x + s * 0.22, 0, zc, len, 'z', lv.map((y) => y + 0.0125), 0.14, 0.2, 0.08, low ? 0.9 : 1.3, s);
   // end-cap sign
   for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.22), new THREE.MeshStandardMaterial({ color: 0xc02020, roughness: 0.6 })); t.position.set(x, 1.82, zc + s * (len / 2 + 0.03)); if (s < 0) t.rotation.y = Math.PI; G.scene.add(t); }
 }
