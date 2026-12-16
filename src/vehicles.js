@@ -338,7 +338,24 @@ export function buildBearCat(parent, { low = true } = {}) {
   B.box('dark', 1.6, 0.3, 5.2, [0, 0.30, -0.1]); // kept below the cabin floor (y 0.5)
   // rear bumper + tail lights + step
   B.box('trim', 2.36, 0.22, 0.16, [0, 0.52, -3.02]); B.box('trim', 0.9, 0.06, 0.30, [0, 0.62, -3.12]);
-  for (const s of [-1, 1]) { B.box('tail', 0.14, 0.34, 0.04, [s * 1.08, 1.05, -2.99]); }
+  // rear details: corner posts with wrap-around tail clusters (outside the swing of the doors), rear step, plate, grab handles
+  mats.tail2 = new THREE.MeshBasicMaterial({ color: 0x5a0807, toneMapped: false }); mats.amberL = new THREE.MeshBasicMaterial({ color: 0x6a3a05, toneMapped: false }); mats.plate = new THREE.MeshStandardMaterial({ color: 0xcfd2cc, roughness: 0.5 });
+  for (const s of [-1, 1]) {
+    B.box('armor', 0.20, 1.98, 0.14, [s * 1.30, 1.58, -2.93]); // armoured corner post
+    B.box('trim', 0.17, 0.52, 0.16, [s * 1.30, 1.12, -3.00]); B.box('tail', 0.11, 0.22, 0.03, [s * 1.30, 1.22, -3.085]); B.box('amberL', 0.11, 0.08, 0.03, [s * 1.30, 1.04, -3.085]); B.box('tail2', 0.11, 0.08, 0.03, [s * 1.30, 0.93, -3.085]);
+    B.box('tail2', 0.03, 0.44, 0.12, [s * 1.395, 1.12, -2.99]); // side-marker wrap
+    // vertical grab handles either side of the rear opening, on stand-off brackets
+    B.cyl('chrome', 0.016, 0.016, 0.80, 8, [s * 1.455, 1.50, -2.55]); for (const y of [1.14, 1.86]) B.box('trim', 0.07, 0.04, 0.05, [s * 1.425, y, -2.55]);
+    // spare-wheel carrier bolted to the roof: two uprights and a rail at each end
+  }
+  B.box('trim', 1.9, 0.06, 0.34, [0, 0.64, -3.14]); for (let i = 0; i < 6; i++) B.box('dark', 1.8, 0.012, 0.018, [0, 0.675, -3.04 - i * 0.05]); // rear step with tread bars
+  B.box('trim', 0.36, 0.09, 0.02, [0, 0.52, -3.11]); B.add(new THREE.PlaneGeometry(0.30, 0.15), 'plate', [0, 0.52, -3.123], [0, Math.PI, 0]);
+  B.box('trim', 2.1, 0.05, 0.05, [0, 0.46, -3.10]); for (const s of [-1, 1]) B.box('trim', 0.04, 0.22, 0.04, [s * 0.9, 0.55, -3.10]); // step brackets
+  // roof equipment rack: spare wheel and a ram bar
+  for (const s of [-1, 1]) { B.bar('dark', [s * 0.78, 2.62, -2.88], [s * 0.78, 2.62, -2.1], 0.04, 0.04); B.box('dark', 0.04, 0.12, 0.04, [s * 0.78, 2.68, -2.88]); B.box('dark', 0.04, 0.12, 0.04, [s * 0.78, 2.68, -2.1]); }
+  B.box('dark', 1.6, 0.04, 0.04, [0, 2.74, -2.88]); B.box('dark', 1.6, 0.04, 0.04, [0, 2.74, -2.1]);
+  B.add(new THREE.TorusGeometry(0.30, 0.12, 6, 18), 'tire', [0, 2.72, -2.49], [Math.PI / 2, 0, 0]); B.cyl('rim', 0.22, 0.22, 0.14, 12, [0, 2.72, -2.49]);
+  B.cyl('chrome', 0.03, 0.03, 1.7, 6, [0.5, 2.70, -1.1], [Math.PI / 2, 0, 0]); // ram / pole lashed along the roof
   contactShadow(g, 3.4, 7.0);
   const built = B.build(g, mats); g.userData.tris = built.tris; g.userData.mats = mats; g.userData.rearTex = rearTex;
   return g;
