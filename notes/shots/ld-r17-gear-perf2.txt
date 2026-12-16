@@ -1,0 +1,19 @@
+== base run 1
+PERF forward {"avgMs":959.6,"maxMs":1269}
+PERF lookdown {"avgMs":552.5,"maxMs":2600}
+== new run 1
+PERF forward {"avgMs":790.2,"maxMs":1471}
+PERF lookdown {"avgMs":986.3,"maxMs":4116}
+== base run 2
+PERF forward {"avgMs":4444.5,"maxMs":10556}
+PERF lookdown {"avgMs":2073.9,"maxMs":14692}
+== new run 2
+PERF forward {"avgMs":3570.7,"maxMs":8637}
+PERF lookdown {"avgMs":974.2,"maxMs":3203}
+== base run 3
+PERF forward {"avgMs":1514.4,"maxMs":2928}
+PERF lookdown {"avgMs":341.5,"maxMs":2407}
+== new run 3
+PERF forward {"avgMs":565.6,"maxMs":992}
+PERF lookdown {"avgMs":311.8,"maxMs":577}
+DONE

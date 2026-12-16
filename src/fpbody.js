@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, A } from './state.js';
 import { ARMOR, UNIFORMS } from './weapons.js';
+import { buildCarrier } from './carrier.js';
 import { cloneRig, tintRig, hideBones, NEAR_LIGHT } from './fparms.js';
 function fab(color, rep = 2, rough = 0.95) { const n = A.tex.acg_cloth && A.tex.acg_cloth.nor ? A.tex.acg_cloth.nor.clone() : null; if (n) { n.repeat.set(rep, rep); n.needsUpdate = true; } return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, normalMap: n, envMapIntensity: 0.2 }); }
 function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 1), m); o.position.set(x, y, z); o.rotation.x = rx; p.add(o); return o; }
@@ -8,7 +9,7 @@ function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THR
 export class FPBody {
   constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, (UNIFORMS[lo.uniform] || UNIFORMS.ranger)[3], { shadow: false, noArms: true }); /* look-down body in the uniform's pants colour; its arms are cut in the shader (the viewmodel arms are drawn instead), and so are the head, neck and shoulders - collapsing those bones stretched the detailed body's neck/shoulder skin into a big sheet in view */
     o.scale.setScalar(0.985); G.scene.add(o); this.mx = new THREE.AnimationMixer(o); const clip = (n) => anims.find((c) => c.name === n); this.acts = {}; for (const n of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop']) { const c = clip(n); if (c) { const a = this.mx.clipAction(c); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; this.acts[n] = a; } }
-    const CW = '{ vec2 wu = vMapUv * vec2(520.0, 520.0); float wv = 0.5 + 0.25*sin(wu.x*6.2832) * sin(wu.y*6.2832) + 0.25*sin(wu.x*3.1416 + 1.3*sin(wu.y*0.7)); float row = smoothstep(0.42, 0.5, abs(fract(vMapUv.y*38.0)-0.5)); diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.03, 0.032, 0.035)) * (0.8 + 0.4*wv) * (1.0 - 0.28*row); }'; const s = A.models.gear_carrier; if (s) { const c = s.scene.clone(true); c.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.setHex(ac); m.material.roughness = 0.85; m.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CW).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.8; /* gear: minimum ambient so the carrier never goes pure black */').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + NEAR_LIGHT); }; m.material.customProgramCacheKey = () => 'carrier-near2'; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const w = new THREE.Group(); w.add(c); w.scale.setScalar(0.5 / sz.x); G.scene.add(w); this.carrier = w; }
+    this.carrier = buildCarrier(ac, { fp: true }); this.carrier.scale.setScalar(0.985); G.scene.add(this.carrier); /* r17: procedural plate carrier (src/carrier.js) replaces the flat GLB slab */
     o.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
     // gear: looking straight down, the chest/carrier sit ~0.3-0.5 m under the camera and the flashlight + room lights blew them out into a
     // pale gray slab. Matte fabric response + stronger near-camera falloff so the look-down body reads as dark uniform cloth with its weave.
@@ -19,10 +20,10 @@ export class FPBody {
   set visible(v) { this.o.visible = v; if (this.carrier) this.carrier.visible = v; }
   get visible() { return this.o.visible; }
   update(P, dt = 0.016) { const o = this.o; const fwd = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); const rgt = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-    o.position.set(P.pos.x, -P.crouch * 0.5, P.pos.z).addScaledVector(fwd, -0.13).addScaledVector(rgt, P.leanAmt * 0.6); o.rotation.set(0, P.yaw + Math.PI, 0);
+    o.position.set(P.pos.x, -P.crouch * 0.5, P.pos.z).addScaledVector(fwd, -0.19).addScaledVector(rgt, P.leanAmt * 0.6); o.rotation.set(0, P.yaw + Math.PI, 0);
     const w = (n, t) => { const a = this.acts[n]; if (a) a.weight += (t - a.weight) * Math.min(1, dt * 8); }; const cr = P.crouch > 0.5; w('Crouch_Idle_Loop', cr ? 1 : 0); w('Walk_Loop', !cr && P.moving ? 1 : 0); w('Idle_Loop', !cr && !P.moving ? 1 : 0);
     if (cr) o.position.y = 0; this.mx.update(dt); o.updateMatrixWorld(true);
-    if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp).add(new THREE.Vector3(0, -0.1, 0)).addScaledVector(fwd, 0.035); this.carrier.rotation.set(0, P.yaw + Math.PI, 0); } }
+    if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0); } }
 }
 // Thin helmet brim + NVG mount silhouette at the very top of the viewmodel scene
 export function helmetBrim(vs, color) { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.3 });
