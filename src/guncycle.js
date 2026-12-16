@@ -70,7 +70,9 @@ export function rigParts(gr, key) { const U = gr.userData; gr.updateMatrixWorld(
   if (key === 'pistol' || key === 'service') { const sl = find(key === 'pistol' ? /^Slide$/ : /^glock_slide$/); if (sl) { prep(gr, sl, gi); const b = gbox(gr, sl, gi), L = b.max.z - b.min.z, H = b.max.y - b.min.y; A.slide = sl; A.travel = Math.min(0.034, L * 0.2); A.port = new V3(b.max.x - 0.002, b.max.y - H * 0.35, b.max.z - L * 0.4); } A.per = 0.07; A.cas = 'p9'; }
   else if (key === 'carbine') { const ej = find(/^Ejector$/), lid = find(/^Ejector_Lid$/); if (ej) { const b = gbox(gr, ej, gi); const cz = (b.min.z + b.max.z) / 2, cy = (b.min.y + b.max.y) / 2; A.port = new V3(b.max.x - 0.004, cy, cz);
       if (lid) { prep(gr, lid, gi); const lb = gbox(gr, lid, gi); A.lidO = lid; A.lidPivot = new V3(lb.max.x, lb.min.y, (lb.min.z + lb.max.z) / 2); A.lidAxis = new V3(0, 0, 1); }
-      const bm = new THREE.Mesh(new THREE.BoxGeometry(0.004, Math.max(0.008, (b.max.y - b.min.y) * 0.6), Math.max(0.03, (b.max.z - b.min.z) * 0.9)), new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.85, roughness: 0.38 })); bm.position.set(b.max.x - 0.0055, cy, cz); bm.name = 'r17_bolt'; bm.frustumCulled = false; gr.add(bm); gr.updateMatrixWorld(true); prep(gr, bm, gi); A.bolt = bm; A.travel = Math.min(0.03, (b.max.z - b.min.z) * 0.75); A.dims = [b.max.z - b.min.z, b.max.y - b.min.y]; }
+      /* the model has no cut port: once the dust cover pops open, show a dark port window with the bolt carrier face in it, clipped to the window as it cycles */
+      const px = (A.lidPivot ? A.lidPivot.x : b.max.x) - 0.0045, WL = 0.05, WH = 0.015; const win = new THREE.Mesh(new THREE.BoxGeometry(0.002, WH, WL), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9, metalness: 0 })); win.position.set(px - 0.0012, cy, cz); win.visible = false; gr.add(win);
+      const bm = new THREE.Mesh(new THREE.BoxGeometry(0.0022, WH * 0.8, 1), new THREE.MeshStandardMaterial({ color: 0x8c8c8e, metalness: 0.95, roughness: 0.28 })); bm.position.set(px, cy, cz); bm.name = 'r17_bolt'; bm.frustumCulled = false; bm.visible = false; gr.add(bm); A.bolt = bm; A.win = win; A.wz = [cz - WL / 2, cz + WL / 2]; A.travel = 0.03; }
     A.per = 0.065; A.cas = 'r556'; }
   else if (key === 'shotgun') { const pe = find(/^Ejection_Port$/); if (pe) { const b = gbox(gr, pe, gi); A.port = new V3(b.max.x, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2); } if (U.pump) { prep(gr, U.pump, gi); A.pump = U.pump; A.travel = 0.085; } A.cas = 'hull'; }
   U.act = A; return A; }
@@ -83,8 +85,8 @@ export function animAction(W, gr, dt) { const A = gr.userData.act; if (!A) retur
   const part = A.slide || A.bolt; if (part) { const back = A.per * 0.38, fwd = A.per * 0.62, t = A.t; let x;
     if (A.lockPend && t >= back) { A.locked = true; A.lockPend = false; }
     if (A.locked) x = 1; else x = t < back ? Math.sin(t / back * Math.PI / 2) : t < back + fwd ? 1 - Math.pow((t - back) / fwd, 2) : 0;
-    setPart(part, x * A.travel); }
-  if (A.lidO) { A.lid += ((A.lidOpen ? 1 : 0) - A.lid) * Math.min(1, dt * 40); if (A.lid > 0.001) setPart(A.lidO, 0, -1.75 * A.lid, A.lidAxis, A.lidPivot); }
+    if (A.slide) setPart(part, x * A.travel); else { const f0 = A.wz[0] + x * A.travel, len = Math.max(0.0005, A.wz[1] - f0); part.scale.z = len; part.position.z = f0 + len / 2; } }
+  if (A.lidO) { A.lid += ((A.lidOpen ? 1 : 0) - A.lid) * Math.min(1, dt * 40); if (A.lid > 0.001) setPart(A.lidO, 0, -1.75 * A.lid, A.lidAxis, A.lidPivot); if (A.bolt) A.bolt.visible = A.win.visible = A.lid > 0.6; }
   if (A.pump) { if (W.rl) A.pt = 9; const t = A.pt; if (t < 0.55) { const T0 = 0.2, T1 = 0.32, T2 = 0.35, T3 = 0.47; let x = 0; if (t > T0 && t < T1) x = 0.5 - 0.5 * Math.cos((t - T0) / (T1 - T0) * Math.PI); else if (t >= T1 && t < T2) x = 1; else if (t >= T2 && t < T3) x = 0.5 + 0.5 * Math.cos((t - T2) / (T3 - T2) * Math.PI);
       if (t > T0 && !A.snd) { A.snd = true; AU.play('mc_slide2', { vol: 0.5, rate: 0.72 }); } if (t > T1 - 0.02 && !A.ej) { A.ej = true; ejectCasing(gr, 'hull'); }
       setPart(A.pump, x * A.travel); } } }
