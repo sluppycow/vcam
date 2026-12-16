@@ -288,7 +288,10 @@ export function buildBearCat(parent, { low = true } = {}) {
   };
   const W = 2.40, hw = W / 2;
   // main armoured hull (rear compartment), from z=-2.95 to z=0.95
-  B.box('armor', W, 2.02, 3.95, [0, 1.62, -1.0]);
+  // the rear face is left open (the intro's rear doors swing open onto the troop bay) and closed again by a frame of armour plate, so you can see into the bay instead of at a solid wall
+  { const hull = new THREE.BoxGeometry(W, 2.02, 3.95).toNonIndexed(); const n = hull.attributes.position.count - 6; for (const k of Object.keys(hull.attributes)) { const at = hull.attributes[k]; hull.setAttribute(k, new THREE.BufferAttribute(at.array.slice(0, n * at.itemSize), at.itemSize)); } B.add(hull, 'armor', [0, 1.62, -1.0]);
+    for (const s of [-1, 1]) B.box('armor', 0.16, 2.02, 0.10, [s * 1.12, 1.62, -2.925]);
+    B.box('armor', W, 0.26, 0.10, [0, 2.50, -2.925]); B.box('armor', W, 0.12, 0.10, [0, 0.67, -2.925]); }
   // cab: lower nose + sloped windshield section
   B.profile('armor', [[0.95, 0.62], [2.62, 0.62], [2.70, 0.80], [2.70, 1.62], [2.30, 1.70], [1.62, 2.58], [0.95, 2.62]], W - 0.04, 0.02);
   // hood top plate, grille
