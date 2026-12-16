@@ -112,7 +112,7 @@ function buildRobberMask(model) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   geo.setAttribute('aHL', new THREE.Float32BufferAttribute(hl, 3)); geo.setIndex(out);
-  const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.04, 0.04, 0.042, THREE.LinearSRGBColorSpace) }); // black matte knit: Lambert has no specular, so a near-black albedo stays near black under the bright store lights
+  const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.03, 0.03, 0.032, THREE.LinearSRGBColorSpace) }); // black matte knit: Lambert has no specular, so a near-black albedo stays near black under the bright store lights
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uEyeY = { value: eyeY };
     sh.vertexShader = 'attribute vec3 aHL; varying vec3 vHL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHL = aHL;');
