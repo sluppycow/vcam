@@ -70,7 +70,7 @@ export function buildMap(q) {
   for (const x of [-5, 0, 5]) for (const z of [13.5, 18.5]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), panel); p.rotation.x = Math.PI / 2; p.position.set(x, 4.84, z); scene.add(p); }
   G.canopyPanel = panel;
   for (const [x, z] of [[-6, 16], [6, 16]]) box(0.5, 4.9, 0.5, pbr('rough_concrete', { rx: 0.5, ry: 2, color: 0x9a9690 }), x, 2.45, z);
-  for (const x of [-3, 3]) { box(1.4, 0.2, 3.6, pbr('rough_concrete', { rx: 1, ry: 2 }), x, 0.1, 16); const pm = pbr('painted_metal_shutter', { rx: 1, ry: 1.5, color: 0xb8bcc0, metal: 0.4 }); box(0.9, 1.8, 0.6, pm, x, 1.1, 15.3); box(0.9, 1.8, 0.6, pm, x, 1.1, 16.7); for (const z of [15.3, 16.7]) for (const s of [-1, 1]) { const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.18), new THREE.MeshBasicMaterial({ color: 0x3a6a4a })); scr.position.set(x, 1.5, z + s * 0.305); if (s < 0) scr.rotation.y = Math.PI; scene.add(scr); } }
+  for (const x of [-3, 3]) { box(1.4, 0.2, 3.6, pbr('rough_concrete', { rx: 1, ry: 2 }), x, 0.1, 16); const pm = pbr('painted_metal_shutter', { rx: 1, ry: 1.5, color: 0xb8bcc0, metal: 0.4 }); box(0.9, 1.8, 0.6, pm, x, 1.1, 15.3); box(0.9, 1.8, 0.6, pm, x, 1.1, 16.7); }
   // police cruiser
   buildCruiser(5.2, 18.3, low); // moved back 2.2 m so the wider BearCat clears it during the intro drive-in
   // dumpster + alley
@@ -86,8 +86,6 @@ export function buildMap(q) {
   const counterMat = pbr('painted_metal_shutter', { rx: 1, ry: 2, color: 0x6e3a2c, metal: 0.2 }); box(0.7, 1.0, 5, counterMat, -6.65, 0.5, 1.5);
   box(0.9, 0.05, 5.2, pbr('ph_walnut', { rx: 0.5, ry: 2.5, color: 0x5a4a3a, rough: 0.35 }), -6.7, 1.02, 1.5, { col: false });
   const plexi = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.9, 4.2), new THREE.MeshStandardMaterial({ color: 0xc8dde0, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.5, envMapIntensity: 1.5, depthWrite: false })); plexi.position.set(-6.55, 1.5, 1.8); plexi.renderOrder = 2; scene.add(plexi);
-  const reg = new THREE.MeshStandardMaterial({ color: 0x1a1b1c, roughness: 0.4, metalness: 0.3 }); box(0.4, 0.15, 0.45, reg, -6.8, 1.12, 0.6, { col: false }); box(0.34, 0.22, 0.06, reg, -6.85, 1.3, 0.45, { col: false, ry: 0 });
-  const regScr = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.16), new THREE.MeshBasicMaterial({ color: 0x5aa0c0 })); regScr.position.set(-6.85, 1.32, 0.49); regScr.rotation.y = 0.9; scene.add(regScr);
   // cigarette rack behind counter
   box(0.35, 1.6, 4, pbr('ph_walnut', { rx: 1, ry: 2, color: 0x3a3028 }), -9.8, 1.7, 1.5, { col: false });
   // gondola aisles
@@ -186,7 +184,6 @@ function gondola(x, zc, len, low) {
   const lv = [0.12, 0.55, 0.95, 1.35]; for (const y of lv) for (const s of [-1, 1]) box(0.4, 0.025, len, m, x + s * 0.24, y, zc, { col: false, solid: false });
   box(0.92, 1.7, 0.04, m, x, 0.85, zc - len / 2, { col: false }); box(0.92, 1.7, 0.04, m, x, 0.85, zc + len / 2, { col: false });
   // end-cap sign
-  for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.22), new THREE.MeshStandardMaterial({ color: 0xc02020, roughness: 0.6 })); t.position.set(x, 1.82, zc + s * (len / 2 + 0.03)); if (s < 0) t.rotation.y = Math.PI; G.scene.add(t); }
 }
 function coolerWall(x, zc, len, low) {
   const frame = new THREE.MeshStandardMaterial({ color: 0x1c1d1e, metalness: 0.7, roughness: 0.4 });
