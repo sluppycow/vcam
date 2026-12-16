@@ -5,6 +5,8 @@ import { G, A, collide, losClear, litAt, emit } from './state.js';
 import { AU } from './audio.js';
 import { fx } from './weapons.js';
 const V = () => new THREE.Vector3(); const _a = V(), _b = V(), _c = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+// Character outlines were a game-y highlight (red/yellow/green hulls). They read as cartoony, so they are off; the HUD tags (ARMED SUSPECT / SUSPECT COMPLIANT / HOSTAGE) carry the info.
+const OUTLINES = false;
 function outlineMat(color) {
   const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
   m.userData.u = { uThick: { value: 0.012 } };
@@ -67,7 +69,7 @@ export class Person {
     this.spotted = vis; this.spotT = vis ? Math.min(1, this.spotT + dt * 6) : Math.max(0, this.spotT - dt * 2.5); this.dist = dist;
     this.setOutline(this.spotT, dist);
   }
-  setOutline(k, dist = 5) { const on = k > 0.01; for (const h of this.outs) h.visible = on; this.omat.opacity = k * 0.9; this.omat.userData.u.uThick.value = 0.006 + dist * 0.0022; }
+  setOutline(k, dist = 5) { const on = OUTLINES && k > 0.01; for (const h of this.outs) h.visible = on; this.omat.opacity = k * 0.9; this.omat.userData.u.uThick.value = 0.006 + dist * 0.0022; }
   baseUpdate(dt) { this.mixer.update(dt); this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; this.root.updateMatrixWorld(true); }
 }
 
@@ -119,7 +121,9 @@ function buildRobberMask(model) {
     sh.fragmentShader = 'uniform float uEyeY; varying vec3 vHL;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { float ex = vHL.x / 0.068, ey = (vHL.y - uEyeY) / 0.0235; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
       float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.85 + 0.15 * knit;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      { float kx = vHL.x * 1250.0 + vHL.z * 220.0, ky = vHL.y * 1050.0; normal = normalize(normal + 0.22 * vec3(sin(kx) * cos(ky * 0.5), cos(ky) * sin(kx * 0.5), 0.0)); }`);
+      { float kx = vHL.x * 1250.0 + vHL.z * 220.0, ky = vHL.y * 1050.0; normal = normalize(normal + 0.22 * vec3(sin(kx) * cos(ky * 0.5), cos(ky) * sin(kx * 0.5), 0.0)); }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.011; reflectedLight.directDiffuse = dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0); reflectedLight.indirectDiffuse *= 0.75;
+        float fr = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 3.0); reflectedLight.directDiffuse += vec3(0.0055, 0.0055, 0.006) * fr * (1.0 - exp(-m / (cap * 2.0))); }`);
   };
   mat.customProgramCacheKey = () => 'robberMask';
   const mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(body.skeleton, body.bindMatrix); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'robberMask';
@@ -128,11 +132,64 @@ function buildRobberMask(model) {
   mesh.userData.info = { eyeY, browY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
   return mesh;
 }
+// fixed-blade field knife, built the way a real one is: flat-ground drop-point blade (distal taper, spine chamfer, thin
+// secondary edge bevel), brushed steel, canvas-micarta handle with two pins, small cross guard and a pommel. Blade along +Z, edge toward -X.
+function brushTex(base, amp, w = 256, h = 128) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  for (let y = 0; y < h; y++) { const v = base + (Math.random() - 0.5) * amp; g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(0, y, w, 1); }
+  for (let i = 0; i < 380; i++) { const y = Math.random() * h, x = Math.random() * w, l = 30 + Math.random() * 200, v = Math.random() < 0.5 ? 255 : 0; g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',' + (0.03 + Math.random() * 0.07) + ')'; g.fillRect(x, y, l, 1); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; }
+function micartaTex() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1a1917'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1400; i++) { const v = 10 + Math.random() * 46 | 0; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 2) + ',0.8)'; g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 3, 1); }
+  for (let y = 0; y < 128; y += 4) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, y, 128, 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); return t; }
+function makeKnife() {
+  const g = new THREE.Group(), L = 0.135, N = 30;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const xs = (z) => z <= 0.088 ? 0.0115 : 0.0115 - 0.0095 * Math.pow((z - 0.088) / (L - 0.088), 1.8);
+  const xe = (z) => z <= 0.07 ? -0.0115 : -0.0115 + 0.0135 * Math.pow((z - 0.07) / (L - 0.07), 1.6);
+  const st = [];
+  for (let i = 0; i <= N; i++) { const z = L * i / N, a = xe(z), b = xs(z), w = Math.max(0, b - a), h = 0.0017 * (0.45 + 0.55 * (1 - sm(0.05, L, z)));
+    const x1 = a + Math.min(0.0026, w * 0.25), x2 = a + w * 0.62, x3 = Math.max(x2, b - 0.0006 * Math.min(1, w / 0.003)), e = 0.0006 * Math.min(1, w / 0.003);
+    const top = [[a, 0], [x1, 0.00045], [x2, h], [x3, h], [b, h - e]], bot = top.slice().reverse().map(([x, y]) => [x, -y]); st.push({ z, p: top.concat(bot) }); }
+  // loop = top 0..4 then bottom 4..0 (9 distinct points; the shared spine corner is split into its two chamfer faces)
+  const loop = (s) => { const t = s.p.slice(0, 5), b = s.p.slice(5); return t.concat(b.slice(0, 4)); };
+  const mp = [], mu = [], ep = [], eu = [];
+  for (let i = 0; i < N; i++) { const A = loop(st[i]), B = loop(st[i + 1]); const za = st[i].z, zb = st[i + 1].z;
+    for (let k = 0; k < 9; k++) { const k2 = (k + 1) % 9; const P = [[A[k], za], [A[k2], za], [B[k2], zb], [B[k], zb]]; const edge = k === 0 || k === 8; const pos = edge ? ep : mp, uv = edge ? eu : mu;
+      for (const q of [0, 1, 2, 0, 2, 3]) { const [[x, y], z] = P[q]; pos.push(x, y, z); uv.push(z / L * 0.6, (x + 0.0115) / 0.023); } } }
+  const mk = (pos, uv) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals(); return geo; };
+  const rough = brushTex(128, 70), tone = brushTex(236, 30);
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8e949a, metalness: 1, roughness: 0.78, roughnessMap: rough, map: tone, envMapIntensity: 0.75, side: THREE.DoubleSide });
+  const edgeM = new THREE.MeshStandardMaterial({ color: 0xaeb3b8, metalness: 1, roughness: 0.3, envMapIntensity: 0.9, side: THREE.DoubleSide });
+  const blade = new THREE.Mesh(mk(mp, mu), steel), bevel = new THREE.Mesh(mk(ep, eu), edgeM); blade.castShadow = bevel.castShadow = false; g.add(blade, bevel);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x55595e, metalness: 1, roughness: 0.5, envMapIntensity: 0.6 });
+  const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.0036, 0.034, 3, 10), dark); guard.rotation.z = Math.PI / 2; guard.scale.set(1.5, 1, 1); guard.position.z = -0.0032; g.add(guard); // scale applies before the rotation: Y is the long axis here
+  const hg = new THREE.CylinderGeometry(0.0118, 0.0134, 0.098, 16, 1); hg.rotateX(Math.PI / 2); hg.scale(1, 0.74, 1);
+  const hm = new THREE.MeshStandardMaterial({ map: micartaTex(), color: 0xffffff, roughness: 0.82, metalness: 0, envMapIntensity: 0.15 });
+  const handle = new THREE.Mesh(hg, hm); handle.position.z = -0.0555; g.add(handle);
+  const pinM = new THREE.MeshStandardMaterial({ color: 0xa8895a, metalness: 1, roughness: 0.38, envMapIntensity: 0.6 });
+  for (const z of [-0.03, -0.075]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.0196, 10), pinM); pin.position.set(0, 0, z); g.add(pin); }
+  const pom = new THREE.Mesh(new THREE.CylinderGeometry(0.0123, 0.0128, 0.007, 16), dark); pom.rotation.x = Math.PI / 2; pom.scale.set(1, 1, 0.74); pom.position.z = -0.1085; g.add(pom);
+  return g; }
+// robbers wear long dark sleeves: the forearm skin is shaded as matte knit instead of bare skin (bare skin under the flashlight smeared pale and blurry)
+function sleeveForearms(model) {
+  let body = null; model.traverse((m) => { if (m.isSkinnedMesh && /body$/.test(m.name)) body = m; }); if (!body) return;
+  const g = body.geometry; if (!g.attributes.aFore) { const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = g.attributes.position.count, bones = body.skeleton.bones, a = new Float32Array(n);
+    const low = bones.map((b) => /^(lowerarm|upperarm)/.test(b.name)); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) if (low[SI.getComponent(i, k)]) a[i] += SW.getComponent(i, k);
+    g.setAttribute('aFore', new THREE.BufferAttribute(a, 1)); }
+  const m = body.material; m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aFore; varying float vFore;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFore = aFore;');
+    sh.fragmentShader = 'varying float vFore;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float sl = smoothstep(0.2, 0.7, vFore); float wv = 0.82 + 0.18 * sin(vMapUv.x * 1800.0) * sin(vMapUv.y * 1800.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.032, 0.034, 0.036) * wv, sl); }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.95, smoothstep(0.2, 0.7, vFore));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+ { float sl = smoothstep(0.2, 0.7, vFore); vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.02; reflectedLight.directDiffuse = mix(dd, dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0), sl); reflectedLight.directSpecular *= 1.0 - 0.7 * sl; }`); };
+  m.customProgramCacheKey = () => 'robberSleeve'; m.needsUpdate = true; }
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
     super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
     for (const o of this.meshes) { const n = o.material.name || ''; if (!/eye|teeth|lash|brow/i.test(n)) { o.material = o.material.clone(); o.material.color.setRGB(0.15 + Math.random() * 0.04, 0.15, 0.16); if (o.material.emissive) { o.material.emissive.setRGB(0, 0, 0); o.material.emissiveMap = null; } if (o.material.vertexColors) o.material.vertexColors = false; if (o.material.map) o.material.color.multiplyScalar(0.7); } }
+    sleeveForearms(this.model);
+    for (const o of this.meshes) if (/suit/.test(o.name)) { const m = o.material; m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.075; reflectedLight.directDiffuse = dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0); }`); }; m.customProgramCacheKey = () => 'robberSuitCap'; } // close-range flashlight (grab) would blow the clothing out to a pale smear
     for (const o of this.meshes) if (/gloves/.test(o.name)) { const m = o.material; m.color.setRGB(0.62, 0.60, 0.58); /* lift black glove albedo so the gloved fists read in the dark grab */ m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { float rim = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 3.0); gl_FragColor.rgb += vec3(0.10, 0.095, 0.09) * rim; }'); }; m.customProgramCacheKey = () => 'robberGloveRim'; }
     const mask = buildRobberMask(this.model) || new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); this.mask = mask; this.fitMask = mask.name === 'robberMask'; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
@@ -169,22 +226,7 @@ export class Robber extends Person {
       const elbow = la.getWorldPosition(V()); const tgt = hd.clone().addScaledVector(b, 0.13).addScaledVector(r, s * 0.05).add(V().set(0, 0.02, 0));
       aimBone(la, h, tgt.sub(elbow), k); } }
   // grab: robber stands chest-to-chest, left fist bunched in the player's vest, right hand holds a knife at the player's face
-  ensureKnife() { if (this.knife) return; const g = new THREE.Group();
-    // fixed-blade knife: ~13.5 cm blade (local +Z), dark handle behind the guard (local -Z)
-    const steel = new THREE.MeshStandardMaterial({ color: 0xe4e8ec, metalness: 0.72, roughness: 0.26, side: THREE.DoubleSide });
-    const edgeM = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, metalness: 1, roughness: 0.08, side: THREE.DoubleSide });
-    const shape = new THREE.Shape(); // x = blade width axis, y = along blade
-    shape.moveTo(-0.012, 0); shape.lineTo(0.012, 0); shape.lineTo(0.012, 0.081); shape.quadraticCurveTo(0.010, 0.114, 0.0, 0.135); shape.quadraticCurveTo(-0.011, 0.109, -0.012, 0.072); shape.lineTo(-0.012, 0);
-    const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1 });
-    bg.translate(0, 0, -0.0011); bg.rotateX(Math.PI / 2); // shape y -> +Z, thickness -> Y
-    g.add(new THREE.Mesh(bg, steel));
-    const eg = new THREE.BoxGeometry(0.0016, 0.0012, 0.09); const edge = new THREE.Mesh(eg, edgeM); edge.position.set(-0.0122, 0, 0.047); g.add(edge); // honed edge highlight on the lower edge
-    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0042, 0.07), new THREE.MeshStandardMaterial({ color: 0x8d939a, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0.003, 0, 0.044); g.add(fuller);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.007), new THREE.MeshStandardMaterial({ color: 0x6a6d72, metalness: 0.85, roughness: 0.35 })); guard.position.z = -0.003; g.add(guard);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.017, 0.098), new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.75 })); grip.position.z = -0.054; g.add(grip);
-    for (const z of [-0.03, -0.07]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0185, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })); pin.position.set(0, 0, z); g.add(pin); }
-    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.019, 0.008), new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.8, roughness: 0.4 })); butt.position.z = -0.105; g.add(butt);
-    g.visible = false; G.scene.add(g); this.knife = g; }
+  ensureKnife() { if (this.knife) return; const g = makeKnife(); g.visible = false; G.scene.add(g); this.knife = g; }
   fistGrip(sd) { const M = this.model; const H = M.getObjectByName('hand_' + sd); if (!H) return;
     if (!this._fg) this._fg = {};
     if (!this._fg[sd]) { // find, per joint, the local axis/sign that curls the finger toward the palm
