@@ -24,7 +24,9 @@ const CAS = [], MAX_CAS = 16; let casI = 0; const MAGS = [], MAX_MAG = 4; let ma
 function body(o) { return { o, v: new V3(), w: new V3(), life: 0, half: 0.005, floor: 0, b: 0, maxB: 2, e: 0.3, rest: true, sl: 1, q0: new THREE.Quaternion(), q1: new THREE.Quaternion(), lay: null, snd: null }; }
 function casSlot() { if (CAS.length < MAX_CAS) { const k = kit(); const g = new THREE.Group(); const m = {}; for (const n of ['p9', 'r556']) { m[n] = new THREE.Mesh(k[n], k.brass); m[n].position.y = -LEN[n] / 2; g.add(m[n]); } const h = new THREE.Group(); h.add(new THREE.Mesh(k.hull, k.hullM), new THREE.Mesh(k.head, k.brass)); h.position.y = -LEN.hull / 2; g.add(h); m.hull = h; g.userData.m = m; g.traverse((o) => { o.frustumCulled = o.isMesh ? true : o.frustumCulled; }); G.scene.add(g); const s = body(g); CAS.push(s); return s; }
   const s = CAS[casI]; casI = (casI + 1) % MAX_CAS; return s; }
-function floorAt(p) { const h = raycastSolids(_v.copy(p), DOWN, 4); return h ? h.point.y : p.y - 1.5; }
+function floorAt(p) { const h = raycastSolids(_v.copy(p), DOWN, 4); return h && h.point.y > 0 && h.point.y < p.y - 0.05 ? h.point.y : 0; } /* the walkable floor is y=0 and isn't in G.solids; counters/crates are */
+// one wall probe per spawn along the throw: brass/mags bounce off shelving and walls instead of passing through
+function wallFor(s) { const hv = _w.set(s.v.x, 0, s.v.z); const L = hv.length(); s.wall = null; if (L < 0.05) return; const h = raycastSolids(s.o.position, hv.multiplyScalar(1 / L), 2.5); if (h && h.face) { const n = h.face.normal.clone().transformDirection(h.object.matrixWorld); n.y = 0; if (n.lengthSq() > 0.1) s.wall = { p: h.point.clone(), n: n.normalize() }; } }
 // viewmodel space (= camera space, vmCam sits at the origin) -> world, keeping the on-screen spot and apparent size
 function vmToWorld(pVm, out) { const vc = G.vmCam, cam = G.camera; const d = pVm.length(); _w.copy(pVm).project(vc); const cp = cam.getWorldPosition(new V3()); const dir = new V3(_w.x, _w.y, 0.5).unproject(cam).sub(cp).normalize();
   const k = Math.tan(THREE.MathUtils.degToRad(vc.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)); return out.copy(cp).addScaledVector(dir, Math.max(0.1, d * k)); }
@@ -35,7 +37,7 @@ export function ejectCasing(gr, kind) { const A = gr.userData.act; if (!A || !A.
   s.o.quaternion.copy(cq).multiply(gq).multiply(_q.setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2)); // lies across the bore as it leaves the port
   const R = new V3(1, 0, 0).applyQuaternion(gq).applyQuaternion(cq), U = new V3(0, 1, 0).applyQuaternion(gq).applyQuaternion(cq), B = new V3(0, 0, 1).applyQuaternion(gq).applyQuaternion(cq);
   const hv = kind === 'hull' ? 0.55 : 1; s.v.copy(R).multiplyScalar(rnd(1.7, 2.6) * hv).addScaledVector(U, rnd(1.2, 2.0) * hv).addScaledVector(B, rnd(0.15, 0.6));
-  s.w.set(rnd(-28, 28), rnd(-6, 6), rnd(-28, 28)).multiplyScalar(kind === 'hull' ? 0.5 : 1); s.half = RAD[kind]; s.floor = floorAt(s.o.position); s.b = 0; s.maxB = 3; s.e = kind === 'hull' ? 0.22 : 0.38; s.rest = false; s.life = 5; s.lay = 'h'; s.kind = kind; s.o.visible = true; }
+  s.w.set(rnd(-28, 28), rnd(-6, 6), rnd(-28, 28)).multiplyScalar(kind === 'hull' ? 0.5 : 1); s.half = RAD[kind]; s.floor = floorAt(s.o.position); wallFor(s); s.b = 0; s.maxB = 3; s.e = kind === 'hull' ? 0.22 : 0.38; s.rest = false; s.life = 5; s.lay = 'h'; s.kind = kind; s.o.visible = true; }
 export function dropMag(gr, mag, empty) { if (!G.vmCam || !mag || !mag.isMesh) return; mag.updateWorldMatrix(true, false); let s;
   if (MAGS.length < MAX_MAG) { const pv = new THREE.Group(); G.scene.add(pv); s = body(pv); MAGS.push(s); } else { s = MAGS[magI]; magI = (magI + 1) % MAX_MAG; }
   const pv = s.o; if (!pv.userData.inner || pv.userData.inner.geometry !== mag.geometry) { if (pv.userData.inner) pv.remove(pv.userData.inner); const inn = new THREE.Mesh(mag.geometry, mag.material); pv.add(inn); pv.userData.inner = inn; }
@@ -44,7 +46,7 @@ export function dropMag(gr, mag, empty) { if (!G.vmCam || !mag || !mag.isMesh) r
   vmToWorld(c.clone().applyMatrix4(mag.matrixWorld), pv.position); const cq = camQ(); pv.quaternion.copy(cq).multiply(q);
   const ext = sz.clone().multiply(sc); ext.set(Math.abs(ext.x), Math.abs(ext.y), Math.abs(ext.z)); const ax = ext.x <= ext.y && ext.x <= ext.z ? 'x' : ext.y <= ext.z ? 'y' : 'z'; s.thin = new V3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0); s.half = ext[ax] / 2 + 0.002;
   const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const D = new V3(0, -1, 0).applyQuaternion(gq).applyQuaternion(cq), B = new V3(0, 0, 1).applyQuaternion(gq).applyQuaternion(cq);
-  s.v.copy(D).multiplyScalar(empty ? 1.1 : 0.7).addScaledVector(B, rnd(0, 0.25)); s.w.set(rnd(-2.5, 2.5), rnd(-1.5, 1.5), rnd(-3, 3)); s.floor = floorAt(pv.position); s.b = 0; s.maxB = 2; s.e = 0.22; s.rest = false; s.life = 7; s.lay = 'v'; s.kind = 'mag'; pv.visible = true; inn.visible = true; }
+  s.v.copy(D).multiplyScalar(empty ? 1.1 : 0.7).addScaledVector(B, rnd(0, 0.25)); s.w.set(rnd(-2.5, 2.5), rnd(-1.5, 1.5), rnd(-3, 3)); s.floor = floorAt(pv.position); wallFor(s); s.b = 0; s.maxB = 2; s.e = 0.22; s.rest = false; s.life = 7; s.lay = 'v'; s.kind = 'mag'; pv.visible = true; inn.visible = true; }
 function sound(s) { const pos = s.o.position.toArray(); const loud = s.b === 1 ? 1 : 0.5;
   if (s.kind === 'mag') AU.play('fs_pipe', { pos, vol: 0.32 * loud, rate: 1.7, dur: 0.25, verb: 0.05, muffle: false });
   else if (s.kind === 'hull') AU.play('fs_brass' + (1 + (Math.random() * 3 | 0)), { pos, vol: 0.14 * loud, rate: 0.55, verb: 0.05, muffle: false });
@@ -54,7 +56,7 @@ function settle(s) { s.rest = true; s.sl = 0; s.v.y = 0; s.q0.copy(s.o.quaternio
   else { const a = s.thin.clone().applyQuaternion(s.q0); s.q1.setFromUnitVectors(a, new V3(0, a.y >= 0 ? 1 : -1, 0)).multiply(s.q0); } }
 function step(s, dt) { if (!s.o.visible) return; s.life -= dt; if (s.life <= 0) { s.o.visible = false; return; }
   if (s.rest) { if (s.sl < 1) { s.sl = Math.min(1, s.sl + dt * 9); s.o.quaternion.slerpQuaternions(s.q0, s.q1, s.sl); } const f = Math.max(0, 1 - dt * 7); s.v.x *= f; s.v.z *= f; s.o.position.x += s.v.x * dt; s.o.position.z += s.v.z * dt; s.o.position.y += (s.floor + s.half - s.o.position.y) * Math.min(1, dt * 20); if (s.lay === 'h' && s.sl >= 1 && (Math.abs(s.v.x) + Math.abs(s.v.z)) > 0.05) s.o.rotateY(dt * 0); return; }
-  s.v.y -= 9.8 * dt; s.o.position.addScaledVector(s.v, dt); _e.set(s.w.x * dt, s.w.y * dt, s.w.z * dt); s.o.quaternion.multiply(_q.setFromEuler(_e));
+  s.v.y -= 9.8 * dt; s.o.position.addScaledVector(s.v, dt); if (s.wall) { const W = s.wall; const d = _v.copy(s.o.position).sub(W.p).dot(W.n); if (d < s.half) { s.o.position.addScaledVector(W.n, s.half - d); const vn = s.v.dot(W.n); if (vn < 0) { s.v.addScaledVector(W.n, -1.4 * vn); s.v.multiplyScalar(0.6); if (s.kind !== 'mag') sound(s); } } } _e.set(s.w.x * dt, s.w.y * dt, s.w.z * dt); s.o.quaternion.multiply(_q.setFromEuler(_e));
   if (s.o.position.y < s.floor + s.half) { s.o.position.y = s.floor + s.half; s.b++; sound(s);
     if (s.b >= s.maxB || Math.abs(s.v.y) < 0.7) { s.v.multiplyScalar(0.35); settle(s); } else { s.v.y = -s.v.y * s.e; s.v.x *= 0.55; s.v.z *= 0.55; s.w.multiplyScalar(0.45); } } }
 export function updDebris(dt) { if (G.gcFreeze) return; for (const s of CAS) step(s, dt); for (const s of MAGS) step(s, dt); }
