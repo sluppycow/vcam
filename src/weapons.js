@@ -18,6 +18,7 @@ export const fx = {
   update(dt) { for (let i = this.parts.length - 1; i >= 0; i--) { const q = this.parts[i]; q.life -= dt; q.vel.y -= q.grav * dt; q.m.position.addScaledVector(q.vel, dt); q.m.material.opacity = Math.max(0, q.life / q.max) * 0.8; if (q.life <= 0) { G.scene.remove(q.m); q.m.material.dispose(); this.parts.splice(i, 1); } } },
 };
 // spent brass + dropped mags: pooled, see guncycle.js
+const DUMMY = new THREE.Vector3(); /* scratch for the muzzle light; was referenced but never declared (threw on every muzzle-flash frame) */
 // ---------- weapon definitions ----------
 // Grip anchors (gun-local, metres) measured from each CC0 model's actual mesh parts (tools/d2.cjs):
 //  palmR = right palm centre on the pistol grip, palmL = support palm, trigger, magwell, magBottom.
