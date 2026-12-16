@@ -170,16 +170,16 @@ export class Robber extends Person {
       aimBone(la, h, tgt.sub(elbow), k); } }
   // grab: robber stands chest-to-chest, left fist bunched in the player's vest, right hand holds a knife at the player's face
   ensureKnife() { if (this.knife) return; const g = new THREE.Group();
-    // fixed-blade knife: ~10.5 cm blade (local +Z), dark handle behind the guard (local -Z)
-    const steel = new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.95, roughness: 0.18, side: THREE.DoubleSide });
+    // fixed-blade knife: ~13.5 cm blade (local +Z), dark handle behind the guard (local -Z)
+    const steel = new THREE.MeshStandardMaterial({ color: 0xe4e8ec, metalness: 0.72, roughness: 0.26, side: THREE.DoubleSide });
     const edgeM = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, metalness: 1, roughness: 0.08, side: THREE.DoubleSide });
     const shape = new THREE.Shape(); // x = blade width axis, y = along blade
-    shape.moveTo(-0.012, 0); shape.lineTo(0.012, 0); shape.lineTo(0.012, 0.062); shape.quadraticCurveTo(0.010, 0.088, 0.0, 0.104); shape.quadraticCurveTo(-0.011, 0.084, -0.012, 0.055); shape.lineTo(-0.012, 0);
+    shape.moveTo(-0.012, 0); shape.lineTo(0.012, 0); shape.lineTo(0.012, 0.081); shape.quadraticCurveTo(0.010, 0.114, 0.0, 0.135); shape.quadraticCurveTo(-0.011, 0.109, -0.012, 0.072); shape.lineTo(-0.012, 0);
     const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1 });
     bg.translate(0, 0, -0.0011); bg.rotateX(Math.PI / 2); // shape y -> +Z, thickness -> Y
     g.add(new THREE.Mesh(bg, steel));
-    const eg = new THREE.BoxGeometry(0.0016, 0.0012, 0.07); const edge = new THREE.Mesh(eg, edgeM); edge.position.set(-0.0122, 0, 0.036); g.add(edge); // honed edge highlight on the lower edge
-    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0042, 0.055), new THREE.MeshStandardMaterial({ color: 0x8d939a, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0.003, 0, 0.034); g.add(fuller);
+    const eg = new THREE.BoxGeometry(0.0016, 0.0012, 0.09); const edge = new THREE.Mesh(eg, edgeM); edge.position.set(-0.0122, 0, 0.047); g.add(edge); // honed edge highlight on the lower edge
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0042, 0.07), new THREE.MeshStandardMaterial({ color: 0x8d939a, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0.003, 0, 0.044); g.add(fuller);
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.007), new THREE.MeshStandardMaterial({ color: 0x6a6d72, metalness: 0.85, roughness: 0.35 })); guard.position.z = -0.003; g.add(guard);
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.017, 0.098), new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.75 })); grip.position.z = -0.054; g.add(grip);
     for (const z of [-0.03, -0.07]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0185, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })); pin.position.set(0, 0, z); g.add(pin); }
@@ -226,12 +226,12 @@ export class Robber extends Person {
       const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
       const jit = 0.004 * (1 + ms0);
       const fd = (this.gFd || 0.33) - push + Math.sin(t * 23) * jit; const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
-      const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * (this.gNx === undefined ? 0.26 : this.gNx) + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (this.gNy === undefined ? -0.16 : this.gNy) + wob + Math.cos(t * 19) * jit);
+      const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * (this.gNx === undefined ? 0.10 : this.gNx) + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (this.gNy === undefined ? -0.09 : this.gNy) + wob + Math.cos(t * 19) * jit);
       if (this.gPalmOff) handT.sub(this.gPalmOff); // the target is for the middle of the fist, not the wrist bone
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
       void rr;
-      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.45).add(V().set(0, -0.55, 0)).addScaledVector(cf, 0.15)); }
+      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.7).add(V().set(0, -0.25, 0)).addScaledVector(cf, 0.15)); /* elbow swings out and up */ }
     { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
       let hw = H.getWorldPosition(V());
       let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
@@ -241,7 +241,7 @@ export class Robber extends Person {
       { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
         const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
         const ax0 = ix0.sub(pk0).normalize();
-        const th = this.gObl === undefined ? 0.75 : this.gObl; const want = cf.clone().multiplyScalar(-Math.cos(th)).addScaledVector(cr, -Math.sin(th)).addScaledVector(cu, 0.10).normalize(); void fight; // oblique: blade comes back toward the lens but ~35-40 deg off the view axis so the whole blade reads and the tip is nearest the viewer // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
+        const th = this.gObl === undefined ? 0.62 : this.gObl; const want = cf.clone().multiplyScalar(-Math.cos(th)).addScaledVector(cr, -Math.sin(th)).addScaledVector(cu, 0.12).normalize(); void fight; // oblique: blade comes back toward the lens but ~35-40 deg off the view axis so the whole blade reads and the tip is nearest the viewer // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
         const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
         const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
         H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
