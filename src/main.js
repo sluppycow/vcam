@@ -1,4 +1,5 @@
 import { FPBody, helmetBrim } from './fpbody.js';
+import { buildCarrier } from './carrier.js';
 import { Intro } from './intro.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -28,7 +29,7 @@ const DEF_S = { sway: true, quality: 'low', sens: 1, vol: 0.9 };
 G.settings = Object.assign({}, DEF_S, JSON.parse(localStorage.getItem('vcam.settings') || '{}'));
 const urlQ = (location.search.match(/[?&]q=(low|med|high)/) || [])[1]; if (urlQ) G.settings.quality = urlQ;
 const saveS = () => localStorage.setItem('vcam.settings', JSON.stringify(G.settings));
-const DEF_L = { armor: 'black', gloves: 'black', helmet: 'black', primary: 'carbine', side: 'pistol', uniform: 'ranger', bala: 'on' };
+const DEF_L = { armor: 'black', gloves: 'coyote', helmet: 'black', primary: 'carbine', side: 'pistol', uniform: 'ranger', bala: 'on' };
 const LO = Object.assign({}, DEF_L, JSON.parse(localStorage.getItem('vcam.loadout') || '{}'));
 const saveL = () => localStorage.setItem('vcam.loadout', JSON.stringify(LO));
 const COLORS = { black: ['Matte Black', 0x1b1c1e], ranger: ['Ranger Green', 0x4a5236], coyote: ['Coyote Tan', 0x8a7254], grey: ['Wolf Grey', 0x6a6e70], navy: ['Navy', 0x1e2a44] };
@@ -266,8 +267,8 @@ function initPreview() {
     o.traverse((m) => { if (!m.isMesh) return; m.material = m.material.clone(); m.frustumCulled = false; if (cut != null) { const ge = m.geometry = m.geometry.clone(); const p = ge.attributes.position, ix = ge.index; const v = new THREE.Vector3(); const keep = []; const low = (i) => v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).y < cut; const n = ix ? ix.count : p.count; for (let t = 0; t < n; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; if (!(low(a) && low(b) && low(c))) keep.push(a, b, c); } ge.setIndex(keep); } });
     const w = new THREE.Group(); w.add(o); w.scale.setScalar(sc); w.position.set(...pos); bone.add(w); return w; };
   const helmet = gear('gear_helmet', B.head, 0.152, [0, 0.145, -0.008], -0.5); if (helmet) { helmet.scale.y = 0.152 * 0.8; helmet.position.y = 0.1404; } if (helmet) { B.head.updateMatrixWorld(true); const hv = new THREE.Vector3(); helmet.traverse((m) => { if (!m.isMesh) return; const ge = m.geometry, p = ge.attributes.position, ix = ge.index; if (!ix) return; const hy = (i) => B.head.worldToLocal(hv.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)).y; const keep = []; for (let t3 = 0; t3 < ix.count; t3 += 3) { const a = ix.getX(t3), b2 = ix.getX(t3 + 1), c3 = ix.getX(t3 + 2); if (Math.max(hy(a), hy(b2), hy(c3)) < 0.097) continue; keep.push(a, b2, c3); } ge.setIndex(keep); }); } /* drop the helmet's own harness stubs that hung below the rim beside the ears (the code-built chin strap replaces them) */ /* new head: shell 4 cm lower over the crown (it sat 7.5 cm above the scalp), front rim kept ~2 cm above the brows */ // shell clears the head by 1.5-3 cm all round, rim just above the brow; dangling chin strap removed (it cut through the jaw)
-  const carrier = gear('gear_carrier', B.spine003, 0.316, [0, -0.045, 0.049]); if (carrier) carrier.scale.set(0.316, 0.29, 0.337); // front plate panel 1 cm off the chest, rear cummerbund 1 cm off the back (29 cm deep torso), plate top at the sternum, straps over the shoulders
-  mixer.update(0); rig.updateMatrixWorld(true); pv_back = rearPanel(rig, B, carrier); kneePads(rig, B); uniformDetail(rig, B); const bala = buildBalaclava(rig, B); chinStrap(rig, B, helmet, bala);
+  const carrier = buildCarrier(COLORS[LO.armor] ? COLORS[LO.armor][1] : 0x1b1c1e); B.spine003.add(carrier); { rig.updateMatrixWorld(true); const qb = new THREE.Quaternion(), qr = new THREE.Quaternion(); B.spine003.getWorldQuaternion(qb); rig.getWorldQuaternion(qr); carrier.quaternion.copy(qb.premultiply(qr.invert()).invert()); /* the spine bone is pitched ~17 degrees: keep the carrier upright like the first-person one, so the same fit applies */ } /* r17: procedural carrier with cummerbund, MOLLE, mag pouches (was the GLB slab + rearPanel) */ // front plate panel 1 cm off the chest, rear cummerbund 1 cm off the back (29 cm deep torso), plate top at the sternum, straps over the shoulders
+  mixer.update(0); rig.updateMatrixWorld(true); pv_back = null; kneePads(rig, B); uniformDetail(rig, B); const bala = buildBalaclava(rig, B); chinStrap(rig, B, helmet, bala);
   pv = { r, s, cam, rig, B, mixer, carrier, helmet, bala, back: pv_back, cv, t: 0 }; window.VCAM.pv = pv; paintPreview();
 }
 function previewGun(k) { const d = WEAPONS[k]; const src = d && A.models[d.model]; if (!src) return null; const gr = new THREE.Group(); const c = src.scene.clone(true); c.rotation.set(...(d.rot || [0, 0, 0])); gr.add(c);
@@ -303,7 +304,7 @@ function profilePrism(prof, x0, x1, r = 0.006) { const sh = new THREE.Shape(); c
   sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: x1 - x0, bevelEnabled: true, bevelThickness: 0.0012, bevelSize: 0.0012, bevelSegments: 2, curveSegments: 4 });
   // shape (z, y) -> holster (x, y, z): extrude runs along shape z; rotate so shape x -> z, shape y -> y, extrude -> x
   g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, x0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1)); /* gear: this swap mirrors the axes (det -1), which turned the shell inside out so the near wall was culled and the pistol showed through */ const ix = g.index; if (ix) { for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, t); } } else { for (const k in g.attributes) { const at = g.attributes[k], n = at.itemSize; for (let i = 0; i < at.count; i += 3) for (let c = 0; c < n; c++) { const t = at.array[(i + 1) * n + c]; at.array[(i + 1) * n + c] = at.array[(i + 2) * n + c]; at.array[(i + 2) * n + c] = t; } } } g.computeVertexNormals(); return g; }
-function buildHolster(h, side) { const D = HOLSTER[side] || HOLSTER.service; const ky = new THREE.MeshStandardMaterial({ color: 0x121315, roughness: 0.48, metalness: 0.05, envMapIntensity: 0.7 });
+function buildHolster(h, side) { const D = HOLSTER[side] || HOLSTER.service; const ky = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.4, metalness: 0.05, envMapIntensity: 0.9 });
   const shell = new THREE.Mesh(profilePrism(D.prof, D.x0, D.x1), ky); h.add(shell);
   // sight channel / muzzle lip is the bottom; a pair of Chicago screws through the shell sides at the belt line
   const screw = new THREE.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.35, metalness: 0.8 });
@@ -319,6 +320,8 @@ function buildHolster(h, side) { const D = HOLSTER[side] || HOLSTER.service; con
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); web.side = THREE.DoubleSide; h.add(new THREE.Mesh(g, web));
     const bk = new THREE.Mesh(new RoundedBoxGeometry(0.014, 0.03, 0.018, 1, 0.002), screw); bk.position.set(cx + rx * 0.35, y, cz + rz + 0.004); h.add(bk); };
   strap(D.top - 0.004); strap(D.top - 0.072);
+  // r17: drop-leg platform - a nylon plate between the kydex and the thigh. It is bigger than the shell so it frames it, lighter than the black holster, so the sidearm reads at phone size.
+  { const plat = new THREE.MeshStandardMaterial({ color: 0x3b3e3a, roughness: 0.92, metalness: 0, envMapIntensity: 0.2 }); const pl = new THREE.Mesh(new RoundedBoxGeometry(0.008, 0.215, 0.125, 2, 0.003), plat); pl.position.set(D.x1 + 0.0045, D.top - 0.075, 0.018); h.add(pl); for (const dz of [-0.04, 0.0, 0.04]) { const st = new THREE.Mesh(new RoundedBoxGeometry(0.0095, 0.004, 0.026, 1, 0.0012), web); st.position.set(D.x1 + 0.0045, D.top - 0.075 - 0.06 + (dz === 0 ? 0 : 0.0), 0.018 + dz); h.add(st); } for (const dy of [0.075, 0.018]) { const bar = new THREE.Mesh(new RoundedBoxGeometry(0.0098, 0.006, 0.11, 1, 0.0015), new THREE.MeshStandardMaterial({ color: 0x1d1f1e, roughness: 0.95 })); bar.position.set(D.x1 + 0.0046, D.top - 0.075 + dy, 0.018); h.add(bar); } }
 }
 function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.traverse((m) => { if (m.isMesh) { m.material.color.setHex(c); if (rough) m.material.roughness = rough; } });
   if (pv.gloveK !== LO.gloves + LO.uniform) { pv.gloveK = LO.gloves + LO.uniform; const U = UNIFORMS[LO.uniform] || UNIFORMS.ranger; uniformRig(pv.rig, GLOVES[LO.gloves] ?? GLOVES.black, U); for (const k of ['pants', 'pantsFlap']) PVM[k].color.setHex(U[3]).multiplyScalar(0.9); /* pocket layers read a touch darker (double fabric, self-shadow) */ for (const k of ['sleeve', 'sleeveFlap', 'velcro']) PVM[k].color.setHex(U[2]); if (pv.ears) pv.ears.color.setHex(0x2b2c29); }
@@ -327,7 +330,7 @@ function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.
       const h = new THREE.Group(); buildHolster(h, LO.side); /* gear: kydex duty holster moulded to this sidearm (was one generic box both pistols stuck out of) */
       p.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); h.add(p);
       pv.rig.add(h); h.position.set(-0.215, 0.83, -0.005); pv.rig.updateMatrixWorld(true); th.attach(h); pv.holster = h; } }
-  tint(pv.carrier, COLORS[LO.armor][1], 0.85); tint(pv.back, COLORS[LO.armor][1], 0.9); tint(pv.helmet, COLORS[LO.helmet][1], 0.5);
+  if (pv.carrier && pv.carrier.userData.paint && pv.carK !== LO.armor) { pv.carK = LO.armor; pv.carrier.userData.paint(COLORS[LO.armor][1]); } tint(pv.back, COLORS[LO.armor][1], 0.9); tint(pv.helmet, COLORS[LO.helmet][1], 0.5);
   const bOn = LO.bala !== 'off'; BALA.on.value = bOn ? 1 : 0; if (pv.bala) pv.bala.visible = bOn; pv.rig.traverse((m) => { if (m.isSkinnedMesh && /^(Hair|Brows)$/.test(m.name)) m.visible = !bOn; }); /* buzz cut + brows sit under the knit */ }
 const _pv = { v: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
 // GRIPS were authored on the first-person arms asset (fp_arms), whose hand bones are rolled differently from the body rig's.
