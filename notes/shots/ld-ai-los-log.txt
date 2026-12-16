@@ -1,0 +1,22 @@
+VCAM ai-fixes LOS / vision / hearing checks (harness 844x390, swiftshader)
+
+A) Robber in storage at (2.5,-10.5) facing +z toward the wall at z=-8.5; player at (2.5,-6.8) on the other side.
+   see=false for the whole run, aware 0, alert false, shots 0, player hp unchanged (9999).
+
+B) Robber at (-4.5,0.5) facing -z (yaw PI); player behind him at (-4.5,2.2), open store, ~1.7 m.
+   see=false, aware 0, alert false, shots 0. (Forward vision cone.)
+
+C) Robber at (-4.5,-1) facing +z; player in front at (-4.5,3.5), clear line.
+   aware rises 0.30 -> 0.91 (suspicious) -> 1.0 alert, then shots 1, player hp 9999 -> 9997.
+
+D) Same wall setup as A; player fires a gunshot on the store side.
+   Robber hears it through the wall (muffled): aware ~0.59, suspicious=true, alert=false, shots 0.
+
+Entrance: walking forward from (0,9) with IN.my=1 passed z=6.5 (old stop point: header collision) and reached z=2.37 inside.
+Back rooms: with backroom + storage doors opened, walking from (0,-4.6) passed the door lintels to (0,-9.58) in storage.
+
+--- second pass re-check (2026-12-15 13:19 PT) ---
+A behind wall: see briefly true on first samples then false, aware 0, shots 0, hp unchanged
+B player behind robber: see false, aware 0, shots 0
+C in front: suspicious -> alert, shots 1, hp 9999 -> 9997 (slow under load, fired at sample 11)
+D gunshot behind wall (fresh run): aware ~0.6, suspicious, not alert, shots 0

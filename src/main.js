@@ -9,7 +9,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { G, A, loadAssets } from './state.js';
+import { G, A, loadAssets, losClear } from './state.js';
 import { buildMap } from './map.js';
 import { Player } from './player.js';
 import { Arsenal, WEAPONS, GLOVES, UNIFORMS, fx } from './weapons.js';
@@ -429,13 +429,15 @@ function interact(dt) {
 }
 function events() {
   for (const e of G.events) { for (const p of G.people) { if (p.kind !== 'robber' || p.dead || p.surrendered) continue; const d = Math.hypot(p.pos.x - e.x, p.pos.z - e.z);
-    if (e.type === 'gunshot' && e.player && d < 25) { p.alert = true; p.aware = 1; p.lastKnown = P.pos.clone(); }
-    if (e.type === 'step' && d < e.loud) { p.aware = Math.min(1, p.aware + 0.25); if (p.aware > 0.5) p.lastKnown = P.pos.clone(); }
-    if (e.type === 'noise' && d < e.loud) { p.alert = true; p.aware = 1; p.lastKnown = P.pos.clone(); }
+    const clear = losClear(p.headPos(), new THREE.Vector3(e.x, 1.4, e.z)); const muff = clear ? 1 : 0.55; // walls muffle, they don't silence
+    if (e.type === 'gunshot' && e.player && d < 25 * muff) { p.hear(P.pos, p.alert ? 1 : 0.6, P); }
+    else if (e.type === 'gunshot' && e.player && d < 25) { p.hear(P.pos, 0.3, P); }
+    if (e.type === 'step' && d < e.loud * muff) { p.hear(P.pos, 0.25, P); }
+    if (e.type === 'noise' && d < e.loud * muff) { p.hear(new THREE.Vector3(e.x, 0, e.z), 0.6, P); }
     if (e.type === 'breach' && d < 4.5) { const n = e.door.normal(); const side = Math.sign((p.pos.x - e.x) * n.x + (p.pos.z - e.z) * n.z); if (side === e.far) { p.stun = 1.5; p.react = 0; p.hitT = 0.5; p.play('Hit_Chest', { once: true, fade: 0.05 }); } p.alert = true; p.aware = 1; p.lastKnown = P.pos.clone(); } } }
   G.events.length = 0;
 }
-function spotHud() { let r = null, s = null, h = null; for (const p of G.people) { if (!p.spotted || p.dead) continue; if (p.kind === 'robber') { if (p.cuffed) continue; if (p.surrendered) s = p; else r = p; } else if (!p.secured) h = p; else h = h || p; }
+function spotHud() { if (G.struggle) { UI.spot(null); return; } let r = null, s = null, h = null; for (const p of G.people) { if (!p.spotted || p.dead) continue; if (p.kind === 'robber') { if (p.cuffed) continue; if (p.surrendered) s = p; else r = p; } else if (!p.secured) h = p; else h = h || p; }
   if (r) UI.spot('⚠ ARMED SUSPECT', 'red'); else if (s) UI.spot('▲ SUSPECT COMPLIANT — CUFF (F)', 'amber'); else if (h) UI.spot(h.secured ? '● HOSTAGE SECURED' : '● HOSTAGE — HOLD FIRE', 'green'); else UI.spot(null); }
 function checkEnd(dt) { if (G.ending) return; const rob = G.people.filter((p) => p.kind === 'robber'); const done = rob.every((p) => p.dead || p.cuffed);
   if (P.dead) { G.ending = true; setTimeout(() => debrief(false), 2200); UI.warn('OFFICER DOWN', 'red', 3); G.staticBurst = 2; return; }
@@ -452,12 +454,32 @@ $('dReplay').onclick = () => { sessionStorage.setItem('vcam.next', '1'); locatio
 $('dNext').onclick = () => { sessionStorage.setItem('vcam.seed', String((seed * 7919 + 13) % 1e9)); sessionStorage.setItem('vcam.next', '1'); location.reload(); };
 $('dMenu').onclick = () => { sessionStorage.removeItem('vcam.seed'); location.reload(); };
 function struggle(dt) {
-  const S = G.struggle, r = S.r; if (!S.started) { S.started = true; IN.mash = 0; } let n = IN.mash || 0; IN.mash = 0; IN.press.clear(); S.n += n; S.t -= dt;
-  const el = $('struggle'); el.classList.add('show'); el.querySelector('i').style.width = Math.min(100, S.n / S.need * 100) + '%'; el.querySelector('b').textContent = Math.max(0, S.t).toFixed(1) + 's';
-  const to = new THREE.Vector3().subVectors(r.headPos(), camera.position); P.yaw += (Math.atan2(-to.x, -to.z) - P.yaw) * Math.min(1, dt * 8); P.pitch += (Math.atan2(to.y, Math.hypot(to.x, to.z)) - P.pitch) * Math.min(1, dt * 8); G.shake = Math.max(G.shake, 0.25); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
-  if (n && Math.random() < 0.5) AU.play('fd_barge1', { vol: 0.4, rate: 1.4 + Math.random() * 0.4 });
-  if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); r.neckSnap(P); UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
-  else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
+  const S = G.struggle, r = S.r; if (!S.started) { S.started = true; IN.mash = 0; S.vocT = 0.1; S.pVocT = 0.5; S.mashVis = 0; S.decay = 0; }
+  let n = IN.mash || 0; IN.mash = 0; IN.press.clear();
+  // progress drains slowly: you have to keep fighting, not tap once in a while
+  S.decay = (S.decay || 0) + dt * 0.9; if (S.decay >= 1 && S.n > 0) { S.decay -= 1; S.n = Math.max(0, S.n - 1); }
+  S.n += n; S.t -= dt; S.mashVis = Math.max(0, (S.mashVis || 0) - dt * 3) + n;
+  const el = $('struggle'); el.classList.add('show'); el.querySelector('i').style.width = Math.min(100, S.n / S.need * 100) + '%'; el.querySelector('b').textContent = Math.max(0, S.t).toFixed(1);
+  const mb = $('bMash'); if (mb) mb.classList.toggle('hit', n > 0);
+  // camera locked on the attacker, jolting with the struggle
+  if (S.age === undefined) { S.age = 0; S.y0 = P.yaw; S.p0 = P.pitch; } S.age += dt;
+  const face = r.B && r.B.head ? r.B.head.getWorldPosition(new THREE.Vector3()) : r.headPos(); if (r.B && r.B.head) face.y -= 0.09;
+  const to = face.sub(camera.position); const ty = Math.atan2(-to.x, -to.z), tp = Math.atan2(to.y, Math.hypot(to.x, to.z));
+  let dy = ty - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  if (S.age < 0.25) { // smooth blend from where you were looking onto his face within ~0.25 s
+    const u = S.age / 0.25, e = u * u * (3 - 2 * u); let d0 = ty - S.y0; d0 = Math.atan2(Math.sin(d0), Math.cos(d0));
+    P.yaw = S.y0 + d0 * e; P.pitch = S.p0 + (tp - S.p0) * e; S.blended = e;
+  } else { P.yaw += dy * Math.min(1, dt * 10); P.pitch += (tp - P.pitch) * Math.min(1, dt * 10); }
+  G.shake = Math.max(G.shake, 0.3 + Math.min(0.9, S.mashVis * 0.3)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
+  P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis * 1.5); P.yaw += Math.sin(G.time * 23) * 0.003 * S.mashVis;
+  if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? 4 : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
+  G.vmScene.visible = false; // gun is trapped between you: hands are fighting the knife arm
+  // sounds: scuffle, the robber's strained yelling, your own panicked grunts/breathing
+  if (n) { AU.play('fd_barge1', { vol: 0.35, rate: 1.2 + Math.random() * 0.5 }); if (Math.random() < 0.45) AU.effort('player'); }
+  S.vocT -= dt; if (S.vocT <= 0) { S.vocT = 0.7 + Math.random() * 0.8; AU.effort('robber', r.headPos().toArray()); }
+  S.pVocT -= dt; if (S.pVocT <= 0) { S.pVocT = 0.9 + Math.random() * 0.9; AU.effort('player'); AU.play('fd_breath_m', { vol: 0.7, rate: 1.5 }); }
+  if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; r.neckSnap(P); UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
+  else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
 }
 // ---------- loop ----------
 let last = performance.now(), fpsA = 60;

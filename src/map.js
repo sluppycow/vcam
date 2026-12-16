@@ -40,7 +40,7 @@ export function buildMap(q) {
   floor(-17, 6, 17, 25, asph); floor(-17, -16, -10, 6, pbr('mc_floor_wet', { rx: 3, ry: 9, color: 0x4a4b4c, rough: 0.35, env: 0.5 })); floor(10, -16, 17, 6, asph); floor(-10, -16, 10, -14, asph);
   // ---------- store walls ----------
   wallZ(-6, 6, -10, 3.0, wallStore, { color: 0xc9c2ad }); wallZ(-14, 6, 10.1, 3.0, wallStore, { color: 0xc9c2ad });
-  wallX(-10, -0.5, -6, 3.0, wallStore, { color: 0xb8b09a }); wallX(0.5, 10, -6, 3.0, wallStore, { color: 0xb8b09a }); wallX(-0.5, 0.5, -6, 3.0, wallStore, { y0: 2.15, color: 0xb8b09a });
+  wallX(-10, -0.5, -6, 3.0, wallStore, { color: 0xb8b09a }); wallX(0.5, 10, -6, 3.0, wallStore, { color: 0xb8b09a }); wallX(-0.5, 0.5, -6, 3.0, wallStore, { y0: 2.15, col: false, color: 0xb8b09a });
   // exterior brick skin
   const brick = pbr('dark_brick_wall', { rx: 8, ry: 1.6, color: 0x8a7f78 });
   box(20.6, 4, 0.1, brick, 0, 2, 6.2 + 0.05, { col: false, solid: false }).visible = false;
@@ -51,7 +51,7 @@ export function buildMap(q) {
   const glass = new THREE.MeshStandardMaterial({ color: 0x9fb2b4, transparent: true, opacity: 0.16, roughness: 0.08, metalness: 0.9, envMapIntensity: 1.2, depthWrite: false });
   const kick = pbr('dark_brick_wall', { rx: 4, ry: 0.25, color: 0x7a6e66 });
   for (const [a, b] of [[-10.4, -1], [1, 10.5]]) { box(b - a, 0.5, 0.3, kick, (a + b) / 2, 0.25, 6.05); const gl = box(b - a, 2.1, 0.03, glass, (a + b) / 2, 1.55, 6.05, { solid: false }); gl.renderOrder = 2; }
-  box(21, 1.6, 0.3, pbr('painted_metal_shutter', { rx: 6, ry: 0.5, color: 0x3b3e40, metal: 0.4 }), 0, 3.4, 6.05);
+  box(21, 1.6, 0.3, pbr('painted_metal_shutter', { rx: 6, ry: 0.5, color: 0x3b3e40, metal: 0.4 }), 0, 3.4, 6.05, { col: false }); /* header is above the doorway: its collision box was an invisible wall across the entrance */
   const mull = new THREE.MeshStandardMaterial({ color: 0x222426, metalness: 0.8, roughness: 0.4 });
   for (const x of [-10, -7.5, -5, -2.5, -1, 1, 2.5, 5, 7.5, 10]) box(0.08, 2.6, 0.12, mull, x, 1.3, 6.05, { col: false });
   // propped-open glass entry doors
@@ -103,9 +103,9 @@ export function buildMap(q) {
   model('cardboard_box_01', { h: 0.45, x: 7.4, z: -5.3, ry: 0.4 }); model('cardboard_box_01', { h: 0.45, x: 7.0, z: -5.4, y: 0, ry: 1.2 });
   // ---------- backroom hallway ----------
   const hallC = 0x7d8378; wallX(-10, -7.0, -8.5, 2.7, 'rough_concrete', { color: hallC }); wallX(-6.0, -0.5, -8.5, 2.7, 'rough_concrete', { color: hallC }); wallX(0.5, 6.0, -8.5, 2.7, 'rough_concrete', { color: hallC }); wallX(7.0, 10, -8.5, 2.7, 'rough_concrete', { color: hallC });
-  for (const x of [-6.5, 0, 6.5]) wallX(x - 0.5, x + 0.5, -8.5, 2.7, 'rough_concrete', { y0: 2.18, color: hallC });
+  for (const x of [-6.5, 0, 6.5]) wallX(x - 0.5, x + 0.5, -8.5, 2.7, 'rough_concrete', { y0: 2.18, col: false, color: hallC });
   wallZ(-14, -8.5, -3.5, 2.7, 'rough_concrete', { color: 0x8a8a80 }); wallZ(-14, -8.5, 3.5, 2.7, 'rough_concrete', { color: 0x8a8a80 });
-  wallZ(-8.5, -7.75, -10, 2.7, 'rough_concrete', { color: hallC }); wallZ(-6.75, -6, -10, 2.7, 'rough_concrete', { color: hallC }); wallZ(-7.75, -6.75, -10, 2.7, 'rough_concrete', { y0: 2.18, color: hallC });
+  wallZ(-8.5, -7.75, -10, 2.7, 'rough_concrete', { color: hallC }); wallZ(-6.75, -6, -10, 2.7, 'rough_concrete', { color: hallC }); wallZ(-7.75, -6.75, -10, 2.7, 'rough_concrete', { y0: 2.18, col: false, color: hallC });
   wallX(-10, 10, -14, 2.7, 'rough_concrete', { color: 0x8a8a80 });
   model('power_box_01', { h: 0.7, x: 9.9, y: 1.1, z: -7.3, ry: -Math.PI / 2 });
   mopBucket(-3.2, -7.9); model('WetFloorSign_01', { h: 0.62, x: -2.4, z: -7.6, ry: 2 });
@@ -147,6 +147,16 @@ export function buildMap(q) {
   if (!low) plight(fl, 2.2, 8, 4.5, 2.75, -3.5, 0.5, 3.5);
   plight(0xcfe8ff, 2.6, 6, 8.6, 1.4, -0.5, 0, 3);
   plight(0xffe6c0, 1.4, 6, 3, 2.5, -7.25, 0.6, 3.5);
+  // back rooms: real ceiling fixtures + lights so the hallway, storage and office are readable (were near-black)
+  const bkTube = new THREE.MeshBasicMaterial({ color: 0xdfe8f0, toneMapped: false });
+  for (const [x, z, c, on] of [[0, -7.25, 0xd8e4ee, true], [-6.5, -7.25, 0xd8e4ee, true], [6.5, -7.25, 0xd8e4ee, false], [0, -11.3, 0xd8e4ee, true], [-6.6, -11.2, 0xd8e4ee, true], [6.7, -10.6, 0xcfe8ff, true]]) {
+    const fx_ = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.14), new THREE.MeshStandardMaterial({ color: 0x8a8880, metalness: 0.5, roughness: 0.5 })); fx_.position.set(x, 2.67, z); scene.add(fx_);
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.012, 0.07), on ? bkTube : new THREE.MeshBasicMaterial({ color: 0x1a1a1a })); tb.position.set(x, 2.64, z); scene.add(tb);
+  }
+  plight(0xd8e4ee, low ? 3.2 : 3.0, 7, 0, 2.5, -7.25, 0.05, 4);
+  plight(0xd8e4ee, low ? 2.6 : 2.4, 6, -6.5, 2.5, -7.25, 0, 3.5);
+  plight(0xd8e4ee, low ? 3.0 : 2.8, 7, 0, 2.5, -11.3, 0.08, 4);
+  plight(0xd8e4ee, low ? 2.6 : 2.4, 6.5, -6.6, 2.5, -11.2, 0, 3.6);
   plight(0xff2010, 0.9, 4, -9.4, 2.3, -7.25, 0, 1.5);
   plight(0xb8dcff, 2.4, 7, 6.7, 2.4, -11.3, 0.25, 3.6);
   plight(0x7fe0c0, 0.7, 3.5, -7.3, 1.1, -12.2, 0.4, 1.4);

@@ -12,6 +12,12 @@ function outlineMat(color) {
   m.customProgramCacheKey = () => 'vcamOutline'; return m;
 }
 // point bone so that the direction to its child matches dir (world space)
+function ik2(up, lo, end, target, pole) { up.updateWorldMatrix(true, false); const S = up.getWorldPosition(new THREE.Vector3()), F = lo.getWorldPosition(new THREE.Vector3()), H = end.getWorldPosition(new THREE.Vector3());
+  const a = S.distanceTo(F), b = F.distanceTo(H); const dv = target.clone().sub(S); let dist = Math.min(dv.length(), (a + b) * 0.98); if (dist < 1e-4) return; const d = dv.normalize();
+  const cosA = Math.min(1, Math.max(-1, (a * a + dist * dist - b * b) / (2 * a * dist))); const sinA = Math.sqrt(1 - cosA * cosA);
+  const p = pole.clone().sub(S); p.addScaledVector(d, -p.dot(d)); if (p.lengthSq() < 1e-6) p.set(0, -1, 0); p.normalize();
+  const E = S.clone().addScaledVector(d, a * cosA).addScaledVector(p, a * sinA);
+  aimBone(up, lo, E.sub(S)); const F2 = lo.getWorldPosition(new THREE.Vector3()); aimBone(lo, end, target.clone().sub(F2)); }
 function aimBone(bone, child, dir, k = 1) {
   bone.updateWorldMatrix(true, false); child.updateWorldMatrix(false, false);
   const bp = bone.getWorldPosition(_a), cp = child.getWorldPosition(_b); const cur = _c.subVectors(cp, bp).normalize();
@@ -50,13 +56,14 @@ export class Person {
   poseHandsUp(k = 1) { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, 0.25, 0).addScaledVector(r, s * 0.9).addScaledVector(this.fwd(), 0.15), k); aimBone(la, h, V(0, 1, 0).addScaledVector(r, s * 0.1).addScaledVector(this.fwd(), 0.1), k); } }
   poseCuffed() { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate(); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, -1, 0).addScaledVector(b, 0.45).addScaledVector(r, s * 0.15)); aimBone(la, h, V(0, -0.2, 0).addScaledVector(r, -s * 0.9).addScaledVector(b, 0.3)); } }
   takeHit(dmg, dir, point, part) { if (this.dead) return; this.hp -= dmg; this.lastHit = G.time; AU.play(this.kind === 'hostage' && this.female ? 'fd_whimper_f' : 'fd_whimper_m', { pos: point.toArray(), vol: 0.8 }); this.onHit && this.onHit(dmg, dir, part); if (this.hp <= 0) this.die(dir); else if (!this.cuffed) this.play('Hit_Chest', { once: true, fade: 0.05 }), this.hitT = 0.5; }
-  die(dir) { this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.1 }); for (const h of this.outs) h.visible = false; this.onDie && this.onDie(); }
+  die(dir) { if (this.knife) this.knife.visible = false; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.1 }); for (const h of this.outs) h.visible = false; this.onDie && this.onDie(); }
   // visibility & outline
   updVis(dt, cam, frustum) {
     if (this.dead || !cam) { this.setOutline(0); return; }
     const hp = this.headPos(V()), cp = this.chestPos(V()); const eye = cam.getWorldPosition(V()); const dist = eye.distanceTo(cp);
     let vis = dist < 30 && (frustum.containsPoint(cp) || frustum.containsPoint(hp)) && (losClear(eye, hp) || losClear(eye, cp));
     if (vis) { const fl = G.player.flash; const f = cam.getWorldDirection(V()); const to = V().subVectors(cp, eye).normalize(); const inBeam = fl && f.dot(to) > Math.cos(0.42) && dist < 24; const lit = litAt(cp.x, cp.z) > 0.08; vis = inBeam || lit || dist < 3.2; this.inBeam = inBeam; }
+    if (G.struggle) { vis = false; this.spotT = 0; }
     this.spotted = vis; this.spotT = vis ? Math.min(1, this.spotT + dt * 6) : Math.max(0, this.spotT - dt * 2.5); this.dist = dist;
     this.setOutline(this.spotT, dist);
   }
@@ -64,20 +71,223 @@ export class Person {
   baseUpdate(dt) { this.mixer.update(dt); this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; this.root.updateMatrixWorld(true); }
 }
 
+
+// fitted knit balaclava for robbers: a skinned shell grown ~3.5 mm off the head/neck skin of the body mesh itself,
+// so it follows the skull, face, jaw and neck exactly and moves with the head bone. One eye opening; the bottom edge
+// runs down the neck so it tucks into the collar. Replaces the old free sphere that hung below the chin.
+function buildRobberMask(model) {
+  let body = null; model.traverse((m) => { if (m.isSkinnedMesh && /body$/.test(m.name)) body = m; }); if (!body) return null;
+  model.updateMatrixWorld(true);
+  const g = body.geometry, P = g.attributes.position, Nn = g.attributes.normal, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = P.count;
+  const bones = body.skeleton.bones, hi = bones.findIndex((b) => b.name === 'head'); if (hi < 0) return null;
+  const isHN = (b) => /^(head|neck_01)$/.test(bones[b].name), isArm = (b) => /clavicle|arm|hand|index|middle|ring|pinky|thumb/.test(bones[b].name);
+  const w = new Float32Array(n), aw = new Float32Array(n);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const b = SI.getComponent(i, k), x = SW.getComponent(i, k); if (isHN(b)) w[i] += x; if (isArm(b)) aw[i] += x; }
+  // posed vertex positions -> head bone space
+  const hp = [], v = new THREE.Vector3(), tmp = new THREE.Matrix4(), acc = new THREE.Vector3();
+  const headInv = new THREE.Matrix4().copy(bones[hi].matrixWorld).invert();
+  for (let i = 0; i < n; i++) { acc.set(0, 0, 0); for (let k = 0; k < 4; k++) { const wt = SW.getComponent(i, k); if (!wt) continue; const b = SI.getComponent(i, k); tmp.multiplyMatrices(bones[b].matrixWorld, body.skeleton.boneInverses[b]); v.fromBufferAttribute(P, i).applyMatrix4(body.bindMatrix).applyMatrix4(tmp); acc.addScaledVector(v, wt); } acc.applyMatrix4(body.bindMatrixInverse); hp.push(acc.clone().applyMatrix4(headInv)); }
+  const hq = bones[hi].getWorldQuaternion(new THREE.Quaternion()).invert();
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hq);
+  const sel = []; for (let i = 0; i < n; i++) if (w[i] > 0.3 && aw[i] < 0.3) sel.push(i);
+  const c = new THREE.Vector3(); for (const i of sel) c.add(hp[i]); c.multiplyScalar(1 / Math.max(1, sel.length));
+  // face direction: horizontal head axis along which the nose reaches farthest from the head centre
+  const cand = [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0)];
+  let best = null; for (const a of cand) { if (Math.abs(a.dot(up)) > 0.5) continue; let mx = -9; for (const i of sel) { const d = hp[i].clone().sub(c); if (Math.abs(d.dot(up)) < 0.06) mx = Math.max(mx, d.dot(a)); } if (!best || mx > best.mx) best = { a, mx }; }
+  const fwd = new THREE.Vector3(0, 0, 1); // head local +Z is the face direction on these models (eyes sit at head-space z ~ +0.09)
+  const right = new THREE.Vector3().crossVectors(up, fwd).normalize();
+  const L = hp.map((p) => { const d = p.clone().sub(c); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
+  let nose = null; for (const i of sel) { const [x, y, z] = L[i]; if (Math.abs(x) < 0.02 && y > -0.04 && y < 0.1 && (!nose || z > nose[2])) nose = [x, y, z]; }
+  let browY = null, browX = 0.05; { // the eyebrow mesh marks where the eyes really are: take the eye line from its posed vertices
+    let bm = null; model.traverse((m) => { if (m.isSkinnedMesh && /eyebrow/i.test(m.name)) bm = m; });
+    if (bm) { const bp = bm.geometry.attributes.position; let sy = 0, mn = 9, mx = -9, k = 0; for (let i = 0; i < bp.count; i++) { bm.getVertexPosition(i, v); v.applyMatrix4(bm.matrixWorld).applyMatrix4(headInv); const d = v.clone().sub(c); const lx = d.dot(right), ly = d.dot(up); sy += ly; mn = Math.min(mn, ly); mx = Math.max(mx, ly); k++; browX = Math.max(browX, Math.abs(lx)); } if (k) browY = sy / k; void mn; void mx; } }
+  const eyeY = browY !== null ? browY - 0.016 : (nose ? nose[1] - 0.004 : 0.036); // eye line sits just above the nose tip
+  const inR = (i) => w[i] > 0.25 && aw[i] < 0.3 && L[i][1] > -0.19 && Math.hypot(L[i][0], L[i][2]) < 0.15;
+  const idx = g.index; const tris = []; const cnt = idx ? idx.count : n; const gi = (t) => idx ? idx.getX(t) : t;
+  for (let t = 0; t < cnt; t += 3) { const a = gi(t), b = gi(t + 1), d = gi(t + 2); if (inR(a) && inR(b) && inR(d)) tris.push(a, b, d); }
+  const used = new Map(), pos = [], nrm = [], si = [], sw = [], hl = [], out = [];
+  const OFF = 0.0036;
+  for (const i of tris) { let m = used.get(i); if (m === undefined) { m = pos.length / 3; used.set(i, m); const nn = new THREE.Vector3().fromBufferAttribute(Nn, i).normalize(); pos.push(P.getX(i) + nn.x * OFF, P.getY(i) + nn.y * OFF, P.getZ(i) + nn.z * OFF); nrm.push(nn.x, nn.y, nn.z); for (let k = 0; k < 4; k++) { si.push(SI.getComponent(i, k)); sw.push(SW.getComponent(i, k)); } hl.push(...L[i]); } out.push(m); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  geo.setAttribute('aHL', new THREE.Float32BufferAttribute(hl, 3)); geo.setIndex(out);
+  const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(0.03, 0.03, 0.032, THREE.LinearSRGBColorSpace) }); // black matte knit: Lambert has no specular, so a near-black albedo stays near black under the bright store lights
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uEyeY = { value: eyeY };
+    sh.vertexShader = 'attribute vec3 aHL; varying vec3 vHL;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHL = aHL;');
+    sh.fragmentShader = 'uniform float uEyeY; varying vec3 vHL;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { float ex = vHL.x / 0.068, ey = (vHL.y - uEyeY) / 0.0235; if (vHL.z > 0.03 && pow(abs(ex), 3.0) + pow(abs(ey), 3.0) < 1.0) discard; }
+      float knit = sin(vHL.x * 1400.0) * sin(vHL.y * 1100.0 + vHL.z * 300.0); diffuseColor.rgb *= 0.85 + 0.15 * knit;`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      { float kx = vHL.x * 1250.0 + vHL.z * 220.0, ky = vHL.y * 1050.0; normal = normalize(normal + 0.22 * vec3(sin(kx) * cos(ky * 0.5), cos(ky) * sin(kx * 0.5), 0.0)); }`);
+  };
+  mat.customProgramCacheKey = () => 'robberMask';
+  const mesh = new THREE.SkinnedMesh(geo, mat); mesh.bind(body.skeleton, body.bindMatrix); mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale); mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'robberMask';
+  model.traverse((m) => { if (m.isMesh && /short\d*$/.test(m.name)) m.visible = false; }); // hair stays under the balaclava
+  body.parent.add(mesh);
+  mesh.userData.info = { eyeY, browY, nose, fwd: fwd.toArray(), tris: out.length / 3 };
+  return mesh;
+}
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
     super('robber', model, x, z, yaw); this.room = room; this.pers = PERS[Math.random() * PERS.length | 0]; this.aware = 0; this.alert = false; this.stun = 0; this.fireCd = 0; this.react = 0; this.armed = true; this.surrendered = false; this.cuffed = false; this.yells = 0; this.yelledAt = false; this.home = this.pos.clone(); this.patrolT = Math.random() * 4; this.patrolTo = null; this.lastKnown = null; this.hesitate = 0;
     for (const o of this.meshes) { const n = o.material.name || ''; if (!/eye|teeth|lash|brow/i.test(n)) { o.material = o.material.clone(); o.material.color.setRGB(0.15 + Math.random() * 0.04, 0.15, 0.16); if (o.material.emissive) { o.material.emissive.setRGB(0, 0, 0); o.material.emissiveMap = null; } if (o.material.vertexColors) o.material.vertexColors = false; if (o.material.map) o.material.color.multiplyScalar(0.7); } }
-    const mask = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); mask.scale.set(0.114, 0.165, 0.135); G.scene.add(mask); this.mask = mask; this.vest = robberVest(this);
+    for (const o of this.meshes) if (/gloves/.test(o.name)) { const m = o.material; m.color.setRGB(0.62, 0.60, 0.58); /* lift black glove albedo so the gloved fists read in the dark grab */ m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { float rim = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 3.0); gl_FragColor.rgb += vec3(0.10, 0.095, 0.09) * rim; }'); }; m.customProgramCacheKey = () => 'robberGloveRim'; }
+    const mask = buildRobberMask(this.model) || new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); this.mask = mask; this.fitMask = mask.name === 'robberMask'; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
     const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
   }
   aimTarget() { return G.camera.getWorldPosition(V()).add(V(0, -0.25, 0)); }
-  canSeePlayer() { const P = G.player; const eye = this.headPos(V()); const pe = G.camera.getWorldPosition(V()); const d = eye.distanceTo(pe); if (d > 26) return false; const to = V().subVectors(pe, eye).setY(0).normalize(); if (this.fwd().dot(to) < -0.1 && d > 2.5) return false; return losClear(eye, pe); }
+  canSeePlayer() { const P = G.player; const eye = this.headPos(V()); const pe = G.camera.getWorldPosition(V()); const d = eye.distanceTo(pe); if (d > 26) return false; const to = V().subVectors(pe, eye).setY(0).normalize(); if (this.fwd().dot(to) < (d < 1.6 ? -0.35 : 0.42) && !(this.alert && d < 3)) { this.seenVia = null; return false; } /* ~130 deg forward cone (wider when very close / already fighting) */
+    const pc = V().copy(pe); pc.y -= 0.45; const e2 = V().copy(eye); e2.y -= 0.1;
+    if (losClear(eye, pe)) { this.seenVia = 'head'; return true; } if (losClear(e2, pc)) { this.seenVia = 'chest'; return true; } return false; }
+  seePoint(pt) { const eye = this.headPos(V()); return losClear(eye, pt); }
+  hear(pos, amt, P) { if (this.dead || this.surrendered) return; this.aware = Math.min(1, this.aware + amt); if (!this.lastKnown || !this.alert || !this.canSeePlayer()) this.lastKnown = pos.clone(); this.heardT = G.time; if (this.aware > 0.2 && !this.alert) this.suspicious = true; }
+  turnTo(pt, dt, rate) { const to = V().subVectors(pt, this.pos); const ty = Math.atan2(to.x, to.z); let dy = ty - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * Math.min(1, dt * rate); }
+  walkTo(pt, dt, sp) { const to = V().subVectors(pt, this.pos).setY(0); const dl = to.length(); if (dl < 0.05) return dl; to.normalize(); const op = this.pos.clone(); this.pos.addScaledVector(to, dt * sp); collide(this.pos, 0.28); this.stuck = op.distanceTo(this.pos) < dt * sp * 0.3; this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0) { this.stepT = 0.6; AU.play('steps_concrete', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.45, offset: [0.05, 0.62, 1.18][Math.random() * 3 | 0], dur: 0.4 }); } return dl; }
   onHit(dmg) { this.alert = true; this.aware = 1; this.lastKnown = G.player.pos.clone(); if (this.surrendered && !this.dead) { G.stats.roeViol++; window.UI && UI.warn('UNAUTHORIZED FORCE — SUSPECT WAS COMPLIANT', 'red'); } }
   onDie() { const comp = this.surrendered; this.dropGun(); G.stats.neutralized++; if (comp) { G.stats.roeViol++; window.UI && UI.xp(0, 'COMPLIANT SUSPECT KILLED'); } else if (this.yelledAt) window.UI && UI.xp(180, 'JUSTIFIED FORCE'); else window.UI && UI.xp(50, 'NO WARNING'); }
   dropGun() { if (!this.armed) return; this.armed = false; const g = this.gun; g.userData.fall = { v: V(0, 0, 0), done: false }; AU.play('mc_dry', { pos: g.position.toArray(), vol: 0.8, rate: 0.6 }); }
+
+  // kneeling surrender: pelvis drops, thighs go down to the knees, shins fold back on the floor, torso upright
+  poseKneel(dt, cuffed) {
+    this.kneelK = Math.min(1, (this.kneelK || 0) + dt * 1.6); const k = this.kneelK * this.kneelK * (3 - 2 * this.kneelK);
+    const pel = this.B.pelvis; if (!pel) return; const f = this.fwd();
+    const wp = pel.getWorldPosition(V()); const tgt = wp.clone(); tgt.y -= 0.44 * k; tgt.addScaledVector(f, -0.12 * k);
+    pel.position.copy(pel.parent.worldToLocal(tgt)); pel.updateWorldMatrix(false, true);
+    for (const sd of ['l', 'r']) { const th = this.model.getObjectByName('thigh_' + sd), ca = this.model.getObjectByName('calf_' + sd), fo = this.model.getObjectByName('foot_' + sd), bl = this.model.getObjectByName('ball_' + sd); if (!th) continue;
+      aimBone(th, ca, f.clone().multiplyScalar(0.35).add(V().set(0, -0.94, 0)), k);
+      aimBone(ca, fo, f.clone().multiplyScalar(-1).add(V().set(0, -0.05, 0)), k);
+      if (bl) aimBone(fo, bl, f.clone().multiplyScalar(-1).add(V().set(0, -0.35, 0)), k); }
+    if (this.B.spine_02 && this.B.spine_03) aimBone(this.B.spine_02, this.B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.12), k);
+    if (cuffed) this.poseCuffed(); else this.poseHeadHands(k);
+  }
+  poseHeadHands(k = 1) { const B = this.B; if (!B.upperarm_r || !B.head) return; const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate(); const hd = B.head.getWorldPosition(V());
+    for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l;
+      aimBone(ua, la, V().set(0, 0.15, 0).addScaledVector(r, s * 0.95).addScaledVector(b, 0.25), k);
+      const elbow = la.getWorldPosition(V()); const tgt = hd.clone().addScaledVector(b, 0.13).addScaledVector(r, s * 0.05).add(V().set(0, 0.02, 0));
+      aimBone(la, h, tgt.sub(elbow), k); } }
+  // grab: robber stands chest-to-chest, left fist bunched in the player's vest, right hand holds a knife at the player's face
+  ensureKnife() { if (this.knife) return; const g = new THREE.Group();
+    // fixed-blade knife: ~13.5 cm blade (local +Z), dark handle behind the guard (local -Z)
+    const steel = new THREE.MeshStandardMaterial({ color: 0xe4e8ec, metalness: 0.72, roughness: 0.26, side: THREE.DoubleSide });
+    const edgeM = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, metalness: 1, roughness: 0.08, side: THREE.DoubleSide });
+    const shape = new THREE.Shape(); // x = blade width axis, y = along blade
+    shape.moveTo(-0.012, 0); shape.lineTo(0.012, 0); shape.lineTo(0.012, 0.081); shape.quadraticCurveTo(0.010, 0.114, 0.0, 0.135); shape.quadraticCurveTo(-0.011, 0.109, -0.012, 0.072); shape.lineTo(-0.012, 0);
+    const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.0022, bevelEnabled: true, bevelThickness: 0.0009, bevelSize: 0.0009, bevelSegments: 1 });
+    bg.translate(0, 0, -0.0011); bg.rotateX(Math.PI / 2); // shape y -> +Z, thickness -> Y
+    g.add(new THREE.Mesh(bg, steel));
+    const eg = new THREE.BoxGeometry(0.0016, 0.0012, 0.09); const edge = new THREE.Mesh(eg, edgeM); edge.position.set(-0.0122, 0, 0.047); g.add(edge); // honed edge highlight on the lower edge
+    const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0042, 0.07), new THREE.MeshStandardMaterial({ color: 0x8d939a, metalness: 0.9, roughness: 0.35 })); fuller.position.set(0.003, 0, 0.044); g.add(fuller);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.008, 0.007), new THREE.MeshStandardMaterial({ color: 0x6a6d72, metalness: 0.85, roughness: 0.35 })); guard.position.z = -0.003; g.add(guard);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.017, 0.098), new THREE.MeshStandardMaterial({ color: 0x17130f, roughness: 0.75 })); grip.position.z = -0.054; g.add(grip);
+    for (const z of [-0.03, -0.07]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.0185, 8), new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })); pin.position.set(0, 0, z); g.add(pin); }
+    const butt = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.019, 0.008), new THREE.MeshStandardMaterial({ color: 0x3a3a3c, metalness: 0.8, roughness: 0.4 })); butt.position.z = -0.105; g.add(butt);
+    g.visible = false; G.scene.add(g); this.knife = g; }
+  fistGrip(sd) { const M = this.model; const H = M.getObjectByName('hand_' + sd); if (!H) return;
+    if (!this._fg) this._fg = {};
+    if (!this._fg[sd]) { // find, per joint, the local axis/sign that curls the finger toward the palm
+      const W = (b) => b.getWorldPosition(new THREE.Vector3()); M.updateMatrixWorld(true);
+      const f = W(M.getObjectByName('middle_01_' + sd)).sub(W(H)).normalize();
+      const t = W(M.getObjectByName('index_01_' + sd)).sub(W(M.getObjectByName('pinky_01_' + sd))); t.addScaledVector(f, -t.dot(f)).normalize();
+      const palm = new THREE.Vector3().crossVectors(f, t).multiplyScalar(sd === 'r' ? -1 : 1);
+      const info = {};
+      for (const fg of ['index', 'middle', 'ring', 'pinky', 'thumb']) for (let i = 1; i <= 3; i++) { const b = M.getObjectByName(fg + '_0' + i + '_' + sd), c = M.getObjectByName(fg + '_0' + (i + 1) + '_' + sd); if (!b) continue;
+        const rest = b.quaternion.clone(); let best = null; const child = c || b;
+        for (const a of ['x', 'y', 'z']) { const axis = new THREE.Vector3(a === 'x' ? 1 : 0, a === 'y' ? 1 : 0, a === 'z' ? 1 : 0); const before = W(child).clone(); b.rotateOnAxis(axis, 0.4); b.updateMatrixWorld(true); const after = W(child).clone(); b.quaternion.copy(rest); b.updateMatrixWorld(true);
+          const sc = after.sub(before).dot(palm); if (!best || Math.abs(sc) > Math.abs(best.sc)) best = { axis, sc }; }
+        info[fg + i] = { b, rest, axis: best.axis, sign: best.sc >= 0 ? 1 : -1 }; }
+      // verify palm sign: curling middle_01 should move middle_03 toward palm; if the cross product pointed dorsally, flip
+      this._fg[sd] = info; }
+    const info = this._fg[sd];
+    const curl = { index: [1.25, 1.55, 1.0], middle: [1.3, 1.6, 1.05], ring: [1.3, 1.6, 1.05], pinky: [1.3, 1.6, 1.05], thumb: [0.45, 0.6, 0.5] };
+    for (const k in info) { const o = info[k]; o.b.quaternion.copy(o.rest); } // the source animation already holds a closed fist; keep it
+    H.updateWorldMatrix(false, true); }
+  poseGrab(S) { const B = this.B; if (!B.upperarm_r) return; for (const o of this.meshes) if (/gloves/.test(o.name) && !o.visible) o.visible = true; // worker glove mesh ships hidden; show it so the gloved fists read
+    this.ensureKnife(); const cam = G.camera; const cp = cam.getWorldPosition(V());
+    const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const f = this.fwd();
+    const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
+    const t = G.time; const mv = Math.min(1, S.mashVis || 0);
+    // chest-to-chest: a slight twist (right shoulder forward) and lean in, then slide him so his head is ~0.45 m from the lens
+    this.root.rotation.y = this.yaw + (this.gTwist === undefined ? 0.3 : this.gTwist); this.root.updateMatrixWorld(true); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
+    // stand him upright and a bit taller in the grab so his face is near eye level and faces the camera
+    { const s1 = this.model.getObjectByName('spine_01'); if (s1 && B.spine_02) aimBone(s1, B.spine_02, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
+      if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
+      if (B.spine_03 && B.neck_01) aimBone(B.spine_03, B.neck_01, V().set(0, 1, 0).addScaledVector(f, 0.04), 0.85);
+      if (B.neck_01 && B.head) aimBone(B.neck_01, B.head, V().set(0, 1, 0).addScaledVector(f, 0.0), 0.9);
+      if (B.pelvis) { const pel = B.pelvis; const wp = pel.getWorldPosition(V()); if (wp.y < 0.98) { wp.y += (0.98 - wp.y) * 0.9; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true); } } }
+    { const hd = B.head.getWorldPosition(V()); const dv = hd.sub(cp).setY(0); const dist = dv.length(); if (dist > 1e-3) { this.root.position.addScaledVector(dv.normalize(), (this.gDist || 0.45) - dist); this.root.updateMatrixWorld(true); } }
+    // his gun is not in his hand any more: hide it while he holds the knife
+    if (this.gun) this.gun.visible = false;
+    // knife is attached to the right hand bone: the handle runs through the closed fist, the guard sits just past the
+    // thumb/index side, and the blade comes out of the fist toward the camera/face
+    { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
+      const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
+      const jit = 0.004 * (1 + ms0);
+      const fd = (this.gFd || 0.33) - push + Math.sin(t * 23) * jit; const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
+      const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * (this.gNx === undefined ? 0.10 : this.gNx) + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (this.gNy === undefined ? -0.09 : this.gNy) + wob + Math.cos(t * 19) * jit);
+      if (this.gPalmOff) handT.sub(this.gPalmOff); // the target is for the middle of the fist, not the wrist bone
+      const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
+      void rr;
+      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.7).add(V().set(0, -0.25, 0)).addScaledVector(cf, 0.15)); /* elbow swings out and up */ }
+    { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
+      let hw = H.getWorldPosition(V());
+      let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
+      if (!this.gripFingers) { this.gripFingers = true; }
+      this.fistGrip('r');
+      H.updateWorldMatrix(true, true);
+      { // roll/aim the wrist so the fist's grip axis (pinky -> index, blade exit side) points up toward the face and the camera
+        const ix0 = bn('index_01_r').getWorldPosition(new THREE.Vector3()), pk0 = bn('pinky_01_r').getWorldPosition(new THREE.Vector3());
+        const ax0 = ix0.sub(pk0).normalize();
+        const th = this.gObl === undefined ? 0.62 : this.gObl; const want = cf.clone().multiplyScalar(-Math.cos(th)).addScaledVector(cr, -Math.sin(th)).addScaledVector(cu, 0.12).normalize(); void fight; // oblique: blade comes back toward the lens but ~35-40 deg off the view axis so the whole blade reads and the tip is nearest the viewer // blade axis points at the lens itself, so the tip is seen end-on in front of the fist // blade axis points at the lens (slightly down, at the face/throat)
+        const dq = new THREE.Quaternion().setFromUnitVectors(ax0, want);
+        const hq = H.getWorldQuaternion(new THREE.Quaternion()); const pq = H.parent.getWorldQuaternion(new THREE.Quaternion());
+        H.quaternion.copy(pq.invert().multiply(dq.multiply(hq))); H.updateWorldMatrix(false, true); }
+      // handle axis: from the pinky side of the fist toward the index/thumb side (re-read after posing the wrist)
+      hw = H.getWorldPosition(new THREE.Vector3()); ix = bn('index_01_r').getWorldPosition(new THREE.Vector3()); pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()); md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
+      const ax = ix.clone().sub(pk).normalize();
+      // palm centre: between wrist and knuckles
+      const palmC = hw.clone().lerp(md, 0.62); { const po = palmC.clone().sub(hw); this.gPalmOff = this.gPalmOff ? this.gPalmOff.lerp(po, 0.5) : po; }
+      // aim the blade from the fist toward the face, but keep it coming out along the fist axis: use the fist axis,
+      // flipped so the blade points toward the camera side
+      const toCam = cp.clone().sub(palmC).normalize();
+      let dir = ax.clone(); if (dir.dot(toCam) < 0) dir.negate();
+      // blend a bit toward the camera so the tip comes at the lens
+      void toCam; // blade stays exactly along the fist axis so the handle stays inside the fist
+      const guardW = palmC.clone().addScaledVector(dir, ix.distanceTo(pk) * 0.5 + 0.012);
+      // blade flat faces the camera
+      let side = V().crossVectors(cf, dir); if (side.lengthSq() < 1e-4) side = V().crossVectors(cu, dir); side.normalize();
+      const u2 = V().crossVectors(dir, side).normalize();
+      const qW = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, u2, dir));
+      if (this.knife.parent !== H) H.add(this.knife);
+      const pq = H.getWorldQuaternion(new THREE.Quaternion());
+      this.knife.quaternion.copy(pq.invert().multiply(qW));
+      { // centre the handle inside the closed fist: move it (across the blade axis only) to the centre of the finger loop
+        const loop = hw.clone(); let n = 1;
+        for (const fg of ['index', 'middle', 'ring', 'pinky']) for (let i = 1; i <= 3; i++) { const b = bn(fg + '_0' + i + '_r'); if (b) { loop.add(b.getWorldPosition(V())); n++; } }
+        loop.multiplyScalar(1 / n);
+        const hMid = guardW.clone().addScaledVector(dir, -0.05);
+        const off = loop.sub(hMid); off.addScaledVector(dir, -off.dot(dir));
+        guardW.add(off);
+        // the guard sits just past the thumb/index end of the fist
+        const ixA = ix.clone().sub(guardW).dot(dir); if (ixA > -0.006) guardW.addScaledVector(dir, ixA + 0.006);
+      }
+      this.knife.position.copy(H.worldToLocal(guardW.clone())); this.knife.visible = true;
+      void wob; }
+    // left hand grabs the player's vest low in the view
+    { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.03 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.28 + wob + Math.sin(t * 31) * 0.012 * ms;
+      const sh = B.upperarm_l.getWorldPosition(V()); const mid = sh.clone().lerp(tgt, 0.5).add(V().set(0, -0.2, 0)).addScaledVector(r, -0.14);
+      const outL = B.upperarm_l.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_r.getWorldPosition(V())).setY(0).normalize(); // robber's own left
+      ik2(B.upperarm_l, B.lowerarm_l, B.hand_l, tgt, sh.clone().addScaledVector(outL, 0.45).add(V().set(0, -0.6, 0)).addScaledVector(cfl, 0.1)); void mid; this.fistGrip('l'); }
+    // face the camera: head +Z is the face direction on these models
+    { const look = cp.clone().sub(B.head.getWorldPosition(V())).normalize();
+      const hq = B.head.getWorldQuaternion(new THREE.Quaternion()); const fz = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
+      const dq = new THREE.Quaternion().setFromUnitVectors(fz.normalize(), look);
+      const want = dq.multiply(hq); const pq = B.head.parent.getWorldQuaternion(new THREE.Quaternion());
+      B.head.quaternion.copy(pq.invert().multiply(want)); B.head.updateWorldMatrix(false, true); }
+  }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;
     this.yelledAt = true; this.yells++; this.alert = true; this.aware = 1; this.lastKnown = P.pos.clone();
@@ -87,17 +297,24 @@ export class Robber extends Person {
     else { this.hesitate = 0.9 + Math.random() * 0.5; }
     setTimeout(() => { if (!this.dead && !this.surrendered && !G.intro) { const line = ['Back off, man!', 'I ain\'t going back!', 'Screw you, pig!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2); AU.speak(line, { rate: 1.25, pitch: 0.8 }); } }, roll < 0.9 ? 150 : 700);
   }
-  surrender() { this.fakeSurrender = Math.random() < 0.10; this.surrendered = true; this.state = 'surrender'; this.dropGun(); this.play('Idle_Loop', { fade: 0.6 }); this.omat.color.set(0xffb020); const line = ['Okay! Okay! Don\'t shoot!', 'I give up! I give up!', 'Alright, alright, I\'m down!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2.5); AU.speak(line, { rate: 1.3, pitch: 1.1 }); }
-  lunge(P) { this.surrendered = false; this.fakeSurrender = false; this.knifeHostile = true; this.yelledAt = true; this.alert = true; this.omat.color.set(0xff1a10); G.struggle = { r: this, t: 3.0, n: 0, need: 8 }; this.play('Jog_Fwd_Loop', { fade: 0.05 }); AU.play('fd_barge1', { vol: 1.1, rate: 0.8 }); AU.play('fd_breath_m', { vol: 1, rate: 1.4 }); G.shake = 0.8; G.staticBurst = 0.6; window.UI && UI.sub('SUSPECT: "DIE, PIG!"', 1.5); }
-  neckSnap(P) { this.knifeHostile = false; this.cqc = true; AU.play('fd_splinter1', { vol: 0.9, rate: 2.4, dur: 0.25 }); AU.play('stomp', { vol: 0.7, rate: 1.3 }); G.shake = 0.6; const cam = G.camera; const tw = { t: 0 }; G.cqcAnim = tw; this.hp = 0; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; this.dropGun(); G.stats.neutralized++; window.UI && UI.xp(350, 'AMBUSH SURVIVED'); }
+  surrender() { this.fakeSurrender = Math.random() < 0.10; this.surrendered = true; this.state = 'surrender'; this.dropGun(); this.play('Idle_Loop', { fade: 0.5 }); this.kneelK = 0; this.omat.color.set(0xffb020); const line = ['Okay! Okay! Don\'t shoot!', 'I give up! I give up!', 'Alright, alright, I\'m down!'][Math.random() * 3 | 0]; window.UI && UI.sub('SUSPECT: "' + line + '"', 2.5); AU.speak(line, { rate: 1.3, pitch: 1.1 }); }
+  lunge(P) { this.surrendered = false; this.fakeSurrender = false; this.knifeHostile = true; this.yelledAt = true; this.alert = true; this.omat.color.set(0xff1a10); G.struggle = { r: this, t: 4.5, n: 0, need: 10, mashVis: 0 }; this.kneelK = 0; this.play('Idle_Loop', { fade: 0.08 }); this.ensureKnife(); AU.play('fd_barge1', { vol: 1.1, rate: 0.8 }); AU.effort('robber', this.headPos().toArray()); G.shake = 0.8; G.staticBurst = 0.6; window.UI && UI.sub('SUSPECT: "DIE, PIG!"', 1.5); }
+  neckSnap(P) { this.knifeHostile = false; if (this.knife) this.knife.visible = false; this.cqc = true; AU.play('fd_splinter1', { vol: 0.9, rate: 2.4, dur: 0.25 }); AU.play('stomp', { vol: 0.7, rate: 1.3 }); G.shake = 0.6; const cam = G.camera; const tw = { t: 0 }; G.cqcAnim = tw; this.hp = 0; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; this.dropGun(); G.stats.neutralized++; window.UI && UI.xp(350, 'AMBUSH SURVIVED'); }
   shoved(P) { const away = V().subVectors(this.pos, P.pos).setY(0).normalize(); this.pos.addScaledVector(away, 1.6); collide(this.pos, 0.28); this.stun = 2.6; this.hitT = 0.6; this.play('Hit_Chest', { once: true, fade: 0.05 }); AU.play('stomp', { vol: 0.9 }); }
   cuff() { if (this.fakeSurrender) { this.lunge(G.player); return; } this.cuffed = true; this.state = 'cuffed'; this.omat.color.set(0x8a8a8a); G.stats.arrested++; window.UI && UI.xp(250, 'ARRESTED'); AU.play('mc_slide2', { pos: this.pos.toArray(), vol: 0.5, rate: 1.6 }); }
   update(dt, P) {
     this.stun = Math.max(0, this.stun - dt); this.fireCd -= dt; this.hitT = Math.max(0, (this.hitT || 0) - dt); this.hesitate = Math.max(0, this.hesitate - dt);
     if (!this.dead && !this.surrendered) {
       const sees = this.canSeePlayer(); const d = this.pos.distanceTo(P.pos);
-      if (sees) { const lit = (P.flash ? 2.2 : 0.6) * (P.crouching ? 0.6 : 1) * (d < 6 ? 2.5 : 1); this.aware = Math.min(1, this.aware + dt * 0.55 * lit); this.lastKnown = P.pos.clone(); } else this.aware = Math.max(this.alert ? 0.35 : 0, this.aware - dt * 0.08);
-      if (this.aware >= 1) this.alert = true;
+      if (sees) { const lit = (P.flash ? 2.2 : 0.6) * (P.crouching ? 0.6 : 1) * (d < 6 ? 2.5 : 1); this.aware = Math.min(1, this.aware + dt * 0.55 * lit); this.lastKnown = P.pos.clone(); } else this.aware = Math.max(this.alert ? 0.35 : 0, this.aware - dt * (this.suspicious ? 0.05 : 0.08));
+      if (this.aware >= 1) { if (!this.alert) { this.alert = true; this.suspicious = false; } } else if (this.aware > 0.18) this.suspicious = true;
+      if (!this.alert && this.suspicious && this.lastKnown && this.stun <= 0 && !this.knifeHostile) {
+        // SUSPICIOUS: turn toward what was seen/heard, stare, then go check it out if still unsure
+        this.suspT = (this.suspT || 0) + dt; this.turnTo(this.lastKnown, dt, sees ? 4 : 2.6);
+        if (!sees && this.suspT > 1.4 && this.aware > 0.35) { const dl = this.walkTo(this.lastKnown, dt, 1.0); if (dl > 0.6 && !this.stuck) this.play('Walk_Loop', { speed: 0.8 }); else { this.play('Idle_Scared_Loop', { fade: 0.4 }); if (dl <= 0.6 || this.stuck) { this.lookT = (this.lookT || 0) + dt; this.yaw += Math.sin(this.lookT * 1.3) * dt * 1.2; if (this.lookT > 4) { this.suspicious = false; this.suspT = 0; this.lookT = 0; this.aware = Math.min(this.aware, 0.15); } } } }
+        else this.play(sees ? 'Idle_Scared_Loop' : 'Idle_Loop', { fade: 0.3 });
+        if (this.aware <= 0.05) { this.suspicious = false; this.suspT = 0; }
+      }
       if (this.alert && this.lastKnown) { const to = V().subVectors(this.lastKnown, this.pos); const ty = Math.atan2(to.x, to.z); let dy = ty - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * Math.min(1, dt * (this.stun > 0 ? 1 : 6)); }
       if (this.alert && sees && this.stun <= 0 && this.hesitate <= 0) {
         if (this.react <= 0) this.react = 0.55 + Math.random() * 0.6 + (this.pers === 'aggressive' ? -0.2 : 0.2);
@@ -108,7 +325,7 @@ export class Robber extends Person {
         this.react = 0; const to = V().subVectors(this.lastKnown, this.pos).setY(0); const dl = to.length();
         if (dl > 1.5 && this.pers !== 'compliant' && this.home.distanceTo(this.pos) < 7) { to.normalize(); this.pos.addScaledVector(to, dt * 1.2); collide(this.pos, 0.28); this.play('Walk_Loop', { speed: 0.9 }); this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0) { this.stepT = 0.55; AU.play('steps_concrete', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.55, offset: [0.05, 0.62, 1.18][Math.random() * 3 | 0], dur: 0.4 }); } }
         else this.play(this.pers === 'compliant' ? 'Idle_Scared_Loop' : 'Crouch_Idle_Loop', { fade: 0.4 });
-      } else if (!this.alert) { // patrol / idle listening
+      } else if (!this.alert && !this.suspicious) { // patrol / idle listening
         this.patrolT -= dt; if (this.patrolT <= 0) { this.patrolT = 4 + Math.random() * 5; this.patrolTo = Math.random() < 0.5 ? null : this.home.clone().add(V((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); }
         if (this.patrolTo && this.pos.distanceTo(this.patrolTo) > 0.3) { const to = V().subVectors(this.patrolTo, this.pos).normalize(); const op = this.pos.clone(); this.pos.addScaledVector(to, dt * 0.8); collide(this.pos, 0.28); if (op.distanceTo(this.pos) < dt * 0.3) this.patrolTo = null; this.yaw += (Math.atan2(to.x, to.z) - this.yaw) * Math.min(1, dt * 3); this.play('Walk_Loop', { speed: 0.75 }); this.stepT = (this.stepT || 0) - dt; if (this.stepT <= 0) { this.stepT = 0.7; AU.play('steps_concrete', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.45, offset: [0.05, 0.62, 1.18][Math.random() * 3 | 0], dur: 0.4 }); } }
         else this.play('Idle_Loop', { fade: 0.5 });
@@ -118,16 +335,22 @@ export class Robber extends Person {
     if (this.surrendered && this.fakeSurrender && !this.cuffed && !this.dead && !G.struggle && this.pos.distanceTo(P.pos) < 2.0 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && !G.struggle && this.pos.distanceTo(P.pos) < 1.3 && !P.dead) this.lunge(P);
     if (this.knifeHostile && !this.dead && this.stun <= 0 && this.pos.distanceTo(P.pos) > 1.0) { const to = V().subVectors(P.pos, this.pos).setY(0).normalize(); this.pos.addScaledVector(to, dt * 2.2); collide(this.pos, 0.28); this.yaw = Math.atan2(to.x, to.z); this.play('Jog_Fwd_Loop'); }
+    if (G.struggle && G.struggle.r === this && !this.dead) { const fw = P.forward().setY(0).normalize(); const S0 = G.struggle; if (!S0.fw) { const f0 = P.forward().setY(0).normalize(); S0.fw = [f0.x, f0.z]; } this.pos.set(P.pos.x + S0.fw[0] * 0.46, 0, P.pos.z + S0.fw[1] * 0.46); this.grabNear = true; this.yaw = Math.atan2(-S0.fw[0], -S0.fw[1]); }
     this.baseUpdate(dt);
-    if (!this.dead) { if (this.cuffed) this.poseCuffed(); else if (this.surrendered) this.poseHandsUp(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
+    if (!this.dead && G.struggle && G.struggle.r === this) { this.poseGrab(G.struggle); }
+    else if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }
+    else if (!this.dead) { if (false) this.poseCuffed(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
     // mask & gun follow bones
-    if (this.B.head) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+    if (this.B.head && !this.fitMask) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
     if (this.vest && this.B.spine_03 && this.B.pelvis) { const sp = this.B.spine_03.getWorldPosition(V()); const up = V().subVectors(sp, this.B.pelvis.getWorldPosition(V())).normalize(); let f = this.fwd(); f = V().copy(f).addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); const rr = V().crossVectors(up, f).normalize(); this.vest.position.copy(sp).addScaledVector(up, -0.06).addScaledVector(f, 0.025); this.vest.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr, up, f)); }
     if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
     else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
     this.syncHB();
   }
+  shotClear(P) { const mp = this.gun.position.clone(); const e = G.camera.getWorldPosition(V()); if (losClear(mp, e)) return true; const c = V().copy(e); c.y -= 0.4; return losClear(mp, c); }
   shoot(P, d) {
+    if (!this.shotClear(P)) { this.fireCd = 0.3; this.blockedShots = (this.blockedShots || 0) + 1; return; }
+    this.shotsFired = (this.shotsFired || 0) + 1;
     this.fireCd = 0.45 + Math.random() * 0.7; const mp = this.gun.position.clone(); AU.play(['ffsl_bersa1', 'ffsl_bersa2', 'ffsl_bersa3'][Math.random() * 3 | 0], { pos: mp.toArray(), vol: 1.2, verb: 0.7 }); fx.spawn(mp.clone().add(this.fwd().multiplyScalar(0.2)), V(), 0xffb050, 0.3, 0.05, 0, true);
     G.muzzleEnemy = { pos: mp, t: 0.06 }; G.lastShotAt = G.time; emit('gunshot', mp.x, mp.z, { loud: 30 });
     let p = Math.max(0.15, 0.62 - d * 0.03); if (P.moving) p *= 0.7; if (Math.abs(P.leanAmt) > 0.2) p *= 0.6; if (P.crouching) p *= 0.85; if (this.inBeam && P.flash) p *= 0.8; if (this.hp < 100) p *= 0.75;

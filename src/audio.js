@@ -30,5 +30,32 @@ export const AU = {
     const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320; const g = ctx.createGain(); g.gain.value = 0.18; s.connect(lp); lp.connect(g); g.connect(this.master); s.start(); this.loops.push(s); this.highway = g;
     this.loop('rumble', null, 0.08); },
   stopAll() { for (const s of this.loops) try { s.stop(); } catch (e) {} this.loops = []; },
-  speak(text, { rate = 1.05, pitch = 1, vol = 1, male = true } = {}) { try { const ss = window.speechSynthesis; if (!ss) return; const m = new SpeechSynthesisUtterance(text); m.rate = rate; m.pitch = pitch; m.volume = vol * this.vol; const vs = ss.getVoices().filter((x) => /^en/i.test(x.lang)); const pick = vs.find((x) => male ? /male|daniel|alex|fred|david|guy|aaron|arthur/i.test(x.name) && !/female/i.test(x.name) : /female|samantha|karen|victoria|zira|susan/i.test(x.name)) || vs[0]; if (pick) m.voice = pick; ss.speak(m); } catch (e) {} },
+  // voice/talking audio removed at Aidyn's request: speak() is now silent (subtitles still show)
+  speak() {},
+  // procedural human effort / panic vocalization (no speech): breathy noise + voiced buzz through vowel formants
+  effort(kind = 'player', pos = null) {
+    const ctx = this.ctx; if (!ctx || ctx.state !== 'running') return; const t0 = ctx.currentTime; const R = Math.random;
+    const robber = kind === 'robber';
+    const dur = robber ? 0.55 + R() * 0.45 : 0.25 + R() * 0.3;
+    const f0 = robber ? 150 + R() * 90 : 105 + R() * 40;
+    const out = ctx.createGain(); out.gain.value = 0;
+    // voiced source with jitter
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * (robber ? 1.25 : 1.0), t0);
+    o.frequency.exponentialRampToValueAtTime(f0 * (robber ? 0.8 : 0.85), t0 + dur);
+    const jit = ctx.createOscillator(); jit.frequency.value = 5 + R() * 4; const jg = ctx.createGain(); jg.gain.value = f0 * 0.04; jit.connect(jg); jg.connect(o.frequency); jit.start(t0); jit.stop(t0 + dur + 0.05);
+    // breath noise
+    const nb = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (dur + 0.1)), ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = R() * 2 - 1;
+    const ns = ctx.createBufferSource(); ns.buffer = nb; const ng = ctx.createGain(); ng.gain.value = robber ? 0.35 : 0.55; ns.connect(ng);
+    const src = ctx.createGain(); o.connect(src); ng.connect(src);
+    // formants: strained "ah/eh" grunt
+    const F = robber ? [[800, 6, 1], [1300, 8, 0.7], [2700, 9, 0.35]] : [[560, 6, 1], [1050, 8, 0.6], [2500, 9, 0.2]];
+    const mix = ctx.createGain(); for (const [f, q, a] of F) { const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (0.92 + R() * 0.16); bp.Q.value = q; const g = ctx.createGain(); g.gain.value = a; src.connect(bp); bp.connect(g); g.connect(mix); }
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = robber ? 4200 : 2800; mix.connect(lp);
+    const ws = ctx.createWaveShaper(); const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * (robber ? 2.4 : 1.6)); } ws.curve = curve; lp.connect(ws); ws.connect(out);
+    // envelope: sharp attack, shaky sustain, breathy release
+    const peak = (robber ? 0.55 : 0.38) * this.vol; out.gain.setValueAtTime(0.0001, t0); out.gain.exponentialRampToValueAtTime(peak, t0 + 0.03); out.gain.setValueAtTime(peak, t0 + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    if (pos) { const pn = this.panner(pos, 1.2); out.connect(pn); pn.connect(this.master); } else out.connect(this.master);
+    const vg = ctx.createGain(); vg.gain.value = 0.3; out.connect(vg); vg.connect(this.verbIn);
+    o.start(t0); o.stop(t0 + dur + 0.05); ns.start(t0); ns.stop(t0 + dur + 0.05);
+  },
 };
