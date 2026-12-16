@@ -15,7 +15,7 @@ function carrierMat(molle, fp) { const m = new THREE.MeshStandardMaterial({ colo
   m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;\nfloat hh(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}\nfloat vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + GRAIN);
-    if (fp) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 1.0; /* look-down: minimum ambient, the carrier is never pure black */').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + NEAR_LIGHT); };
+    if (fp) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.5; /* look-down: minimum ambient, the carrier is never pure black */').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + NEAR_LIGHT); };
   m.customProgramCacheKey = () => 'carrier17' + (molle ? 'm' : 'p') + (fp ? 'f' : 'c'); return m; }
 export function buildCarrier(hex, { fp = false } = {}) {
   const parts = { plain: [], molle: [] }; const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
@@ -25,7 +25,7 @@ export function buildCarrier(hex, { fp = false } = {}) {
   const cyl = (rt, rb, h, x, y, z, rx, ry, rz, tone, col) => add(new THREE.CylinderGeometry(rt, rb, h, 8, 1), x, y, z, rx, ry, rz, tone, 'plain', col);
   // ---- front panel (hard-plate bag) tilted with the chest, MOLLE grid on its face
   const FZ = 0.138, FR = 0.14; // chest front surface z at y=0, panel tilt
-  bx(0.27, 0.285, 0.026, 0, -0.03, FZ + 0.006, 1.0, 'molle', FR, 0, 0, 0.004);
+  bx(0.27, 0.3, 0.026, 0, -0.04, FZ + 0.006, 1.0, 'molle', FR, 0, 0, 0.004);
   bx(0.285, 0.012, 0.03, 0, 0.113, FZ + 0.015, 0.8, 'plain', FR, 0, 0, 0.004); /* piped top edge */
   // ---- mag placard: three open-top rifle mag pouches, the polymer mags show over the top, bungee retention across each mouth
   const PY = -0.098, PZ = FZ + 0.03 - 0.012; const magTone = [0.9, 1.0, 0.95];
@@ -53,7 +53,7 @@ export function buildCarrier(hex, { fp = false } = {}) {
   bx(0.008, 0.026, 0.01, 0.176, -0.09, -0.02, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); bx(0.008, 0.026, 0.01, 0.176, -0.12, -0.02, 1.4, 'plain', 0, 0, 0, 0.001, 0x1b1c1d); /* side-release buckle */
   // ---- shoulder straps (front panel top -> over the shoulder -> rear panel top), padded; each leg is a box oriented along its segment
   const seg = (P, Q, w, t, tone) => { const d = new THREE.Vector3().subVectors(Q, P), L = d.length(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); const e = new THREE.Euler().setFromQuaternion(q); const c = new THREE.Vector3().addVectors(P, Q).multiplyScalar(0.5); bx(w, t, L + 0.006, c.x, c.y, c.z, tone, 'plain', e.x, e.y, e.z, 0.003); };
-  for (const sx of [-1, 1]) { const X = sx * 0.1; const P0 = new THREE.Vector3(sx * 0.085, 0.1, 0.152), P1 = new THREE.Vector3(X, 0.148, 0.03), P2 = new THREE.Vector3(X, 0.152, -0.1), P3 = new THREE.Vector3(sx * 0.085, 0.105, -0.205); seg(P0, P1, 0.046, 0.011, 0.9); seg(P1, P2, 0.05, 0.014, 0.95); seg(P2, P3, 0.046, 0.011, 0.9); }
+  for (const sx of [-1, 1]) { const X = sx * 0.1; const P0 = new THREE.Vector3(sx * 0.085, 0.1, 0.152), P1 = new THREE.Vector3(X, 0.148, 0.03), P2 = new THREE.Vector3(X, 0.152, -0.1), P3 = new THREE.Vector3(sx * 0.085, 0.105, -0.205); seg(P0, P1, 0.04, 0.01, 0.72); seg(P1, P2, 0.044, 0.012, 0.78); seg(P2, P3, 0.04, 0.01, 0.72); }
   // ---- rear panel + drag handle
   bx(0.265, 0.285, 0.026, 0, -0.03, -0.152, 0.95, 'molle', -0.25, 0, 0, 0.004); bx(0.1, 0.016, 0.014, 0, 0.11, -0.196, 0.6, 'plain', -0.25, 0, 0, 0.004);
   // ---- merge
@@ -62,5 +62,5 @@ export function buildCarrier(hex, { fp = false } = {}) {
     for (const p of list) { const c = p.attributes.position.count; P.set(p.attributes.position.array, o * 3); N.set(p.attributes.normal.array, o * 3); if (p.attributes.uv) U.set(p.attributes.uv.array, o * 2); const ud = p.userData || { tone: 1 }; const cc = ud.col != null ? new THREE.Color(ud.col) : null; for (let i = 0; i < c; i++) { T[o + i] = ud.tone ?? 1; if (cc) { K[(o + i) * 3] = cc.r; K[(o + i) * 3 + 1] = cc.g; K[(o + i) * 3 + 2] = cc.b; } else K[(o + i) * 3] = -1; } o += c; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (kind === 'molle') geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3)); geo.userData = { T, K };
     const mesh = new THREE.Mesh(geo, carrierMat(kind === 'molle', fp)); mesh.frustumCulled = false; mesh.castShadow = false; g.add(mesh); meshes.push(mesh); }
-  const paint = (hx) => { const b = new THREE.Color(hx); for (const m of meshes) { const { T, K } = m.geometry.userData, C = m.geometry.attributes.color, n = T.length; for (let i = 0; i < n; i++) { const t = T[i]; let r, gg, bb; if (K[i * 3] >= 0) { r = K[i * 3]; gg = K[i * 3 + 1]; bb = K[i * 3 + 2]; } else { r = b.r * t; gg = b.g * t; bb = b.b * t; } const lift = 0.03 + 0.008 * t; /* nylon never reads pure black: sRGB ~ 40 floor at tone 1 */ C.setXYZ(i, r * 0.92 + lift, gg * 0.92 + lift, bb * 0.92 + lift * 1.05); } C.needsUpdate = true; } };
+  const paint = (hx) => { const b = new THREE.Color(hx); for (const m of meshes) { const { T, K } = m.geometry.userData, C = m.geometry.attributes.color, n = T.length; for (let i = 0; i < n; i++) { const t = T[i]; let r, gg, bb; if (K[i * 3] >= 0) { r = K[i * 3]; gg = K[i * 3 + 1]; bb = K[i * 3 + 2]; } else { r = b.r * t; gg = b.g * t; bb = b.b * t; } const lift = fp ? 0.014 + 0.006 * t : 0.003 + 0.002 * t; /* nylon never reads pure black: sRGB ~ 40 floor at tone 1 */ C.setXYZ(i, r * 0.92 + lift, gg * 0.92 + lift, bb * 0.92 + lift * 1.05); } C.needsUpdate = true; } };
   paint(hex); g.userData.paint = paint; let tris = 0; for (const m of meshes) tris += m.geometry.attributes.position.count / 3; g.userData.tris = tris; return g; }
