@@ -1,0 +1,4 @@
+Round 17 merge checks (iPhone Safari UA, touch, DPR 3, 844x390, LOW, SwiftShader, loaded box)
+Merge order: r17-ai, r17-veh, r17-gear, r17-guns. Only conflict: weapons.js (low-ready G.lowK offsets vs guncycle line); resolved by taking r17-guns' lines and re-adding "- (G.lowK||0)*0.13" (position y) and "- (G.lowK||0)*0.55" (pitch).
+FP check 29/29: head/body-arm verts 0, extra arm meshes 0, view arm meshes 1, clip 0. armInside: carbine down 32 (was 0), shotgun down 159 (was ~91); viewmodel draws on top.
+Perf A/B vs b9f61c3, 2 alternated runs: forward base 480/523 vs merged 555/549 ms; look-down base 268/266 vs merged 327/313 ms.

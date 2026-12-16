@@ -1,0 +1,17 @@
+== base run 1
+PERF forward {"avgMs":479.8,"maxMs":594}
+PERF lookdown {"avgMs":268.4,"maxMs":528}
+LOGS:
+== new run 1
+PERF forward {"avgMs":555.1,"maxMs":879}
+PERF lookdown {"avgMs":327.3,"maxMs":579}
+LOGS:
+== base run 2
+PERF forward {"avgMs":523.2,"maxMs":630}
+PERF lookdown {"avgMs":265.7,"maxMs":503}
+LOGS:
+== new run 2
+PERF forward {"avgMs":549.3,"maxMs":1180}
+PERF lookdown {"avgMs":312.7,"maxMs":543}
+LOGS:
+DONE
