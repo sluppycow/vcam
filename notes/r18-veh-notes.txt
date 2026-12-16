@@ -1,0 +1,4 @@
+r18-veh (base db0c322): src/intro.js, src/vehicles.js only.
+1 cabin: LED point lights 1.5->5.5 (closer, softer), rear-opening fill light 3.6, lighter matte kit (vests 0x3a3e38, helmets 0x30332f, suits 0x3b3f3a, gun x1.6). No extra lights (fill light reused) => no shader recompile / perf cost.
+2 rear blob: the BearCat hull box had a CLOSED rear face, so with the doors open you saw a solid wall that the flashlight blew out. Rear face removed + plate frame; interior and door materials made matte (metal 0.1-0.25).
+3 frame 9.4: (a) real bug: the exiting officer's path went through the player's spawn/camera (0.3 m); path rerouted, camera/spawn end moved to z+0.9. (b) test-only: jumping the intro clock started his exit with a stale truck matrix, which parked his kit 33 m off and made giant dark slabs; startExit now refreshes the matrix.

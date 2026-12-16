@@ -47,7 +47,7 @@ export class Intro {
     this.fill = new THREE.PointLight(0xcfe0ff, 3.6, 8, 1.3); this.fill.position.set(3.1, 2.0, 0.1); g.add(this.fill); // cool light from the canopy / store spilling in through the rear opening (reuses the old fill light: no extra light in the scene)
     // dim, believable cabin light: two white LED ceiling strips, a lit cab pass-through window with dash glow, and a little spill from the open rear
     const led = new THREE.MeshBasicMaterial({ color: 0xcfc9b8, toneMapped: false }); for (const x of [-1.0, 1.1]) for (const z of [-0.45, 0.45]) add(new THREE.BoxGeometry(1.1, 0.02, 0.05), led, x, 2.355, z, I);
-    this.leds = [-1.0, 1.1].map((x) => { const l = new THREE.PointLight(0xf1ead8, 3.4, 6.2, 1.4); l.position.set(x, 2.2, 0); g.add(l); return l; });
+    this.leds = [-1.0, 1.1].map((x) => { const l = new THREE.PointLight(0xf1ead8, 5.5, 6.5, 1.4); l.position.set(x, 2.2, 0); g.add(l); return l; });
     add(new THREE.BoxGeometry(0.02, 0.42, 0.9), new THREE.MeshBasicMaterial({ color: 0x3a6f95, toneMapped: false }), -2.37, 1.75, 0, I);
     this.dash = new THREE.PointLight(0x4a8cc0, 1.8, 4.6, 1.5); this.dash.position.set(-2.0, 1.6, 0); g.add(this.dash);
     // two matte-black SF teammates on the opposite bench
