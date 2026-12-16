@@ -4,6 +4,7 @@ module.exports = async ({ p, ev, shot, wait }) => {
   await ev('VCAM.start()'); await wait(2500); await ev('VCAM.skipIntro()'); await wait(2000);
   const isC = KIND === 'commuter';
   await ev('VCAM.G.people.forEach(p => { if (p.kind === "robber") p.fireCd = 1e9; }); window.R = VCAM.G.people.filter(p => p.kind === "robber"); window.T = R.find(r => /commuter/.test(r.meshes[0].name) === ' + isC + ') || R[0]; window.face = (d, side = 0, h = 1.62) => { const r = T, P = VCAM.P; const f = r.fwd(); const rt = { x: f.z, z: -f.x }; const ox = f.x * Math.cos(side) + rt.x * Math.sin(side), oz = f.z * Math.cos(side) + rt.z * Math.sin(side); P.pos.set(r.pos.x + ox * d, 0, r.pos.z + oz * d); const hp = r.headPos(); const dx = hp.x - P.pos.x, dz = hp.z - P.pos.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = Math.atan2(hp.y - h, Math.hypot(dx, dz)); }');
+  const ok = await ev('/commuter/.test(T.meshes[0].name) === ' + isC); console.log('FOUND', ok); if (!ok) return;
   const dists = (process.env.DIST || '2.2,3.6').split(',').map(Number);
   if (MODE === 'grab') {
     await ev('{ const r = T; const P = VCAM.P; r.alert = true; P.pos.set(r.pos.x, 0, r.pos.z + 1.4); P.yaw = 0; P.pitch = 0; r.lunge(P); }');
