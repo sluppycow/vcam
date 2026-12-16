@@ -494,6 +494,18 @@ function debrief(win) {
 $('dReplay').onclick = () => { sessionStorage.setItem('vcam.next', '1'); location.reload(); };
 $('dNext').onclick = () => { sessionStorage.setItem('vcam.seed', String((seed * 7919 + 13) % 1e9)); sessionStorage.setItem('vcam.next', '1'); location.reload(); };
 $('dMenu').onclick = () => { sessionStorage.removeItem('vcam.seed'); location.reload(); };
+// Low ready: with a compliant suspect (surrendered/cuffed robber, kneeling hostage) in front of you and close, the weapon drops out of their face
+// instead of covering them: muzzle down, gun lowered (G.lowK is read in weapons.js). Fire / ADS / reload / sprint raises it again in ~0.1 s; a fake surrender looks the same.
+G.lowK = 0;
+function lowReady(dt) {
+  let want = 0;
+  if (!G.struggle && !P.dead && !P.sprinting && !IN.ads && !IN.fire && !IN.firePress && W.reloadT <= 0) {
+    const eye = G.camera.getWorldPosition(new THREE.Vector3()), f = G.camera.getWorldDirection(new THREE.Vector3());
+    for (const p of G.people) { if (p.dead) continue; const comp = p.kind === 'robber' ? (p.surrendered || p.cuffed) : (p.pose === 'kneel' || p.pose === 'handsup' || p.secured); if (!comp) continue; // a fake surrender looks identical: no tell
+      const c = p.chestPos(new THREE.Vector3()); const to = c.sub(eye); const d = to.length(); if (d > 4.8) continue; to.normalize(); if (f.dot(to) < 0.8) continue; want = 1; break; }
+  }
+  G.lowK += (want - G.lowK) * Math.min(1, dt * (want ? 4 : 9)); if (G.lowK < 0.01) G.lowK = 0;
+}
 function struggle(dt) {
   const S = G.struggle, r = S.r; if (!S.started) { S.started = true; IN.mash = 0; S.vocT = 0.1; S.pVocT = 0.5; S.mashVis = 0; S.decay = 0; }
   let n = IN.mash || 0; IN.mash = 0; IN.press.clear();
@@ -530,7 +542,7 @@ function frame(now) {
   if (!started) return;
   if (G.playing || G.ending) {
     G.time += dt; pollKeys();
-    if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
+    if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud();
     for (const d of G.doors) d.update(dt); fx.update(dt);

@@ -11,7 +11,7 @@ module.exports = async ({ p, ev, shot, wait }) => {
   }
   if (MODE === 'kneel') {
     await ev('T.surrender(); T.fakeSurrender = false;'); await wait(2500);
-    for (const d of dists) { await ev('face(' + d + ', 0.25)'); await wait(700); await shot('k' + d); }
+    for (const d of dists) { await ev('face(' + d + ', 0.25)'); await wait(3200); console.log('dbg', d, await ev('JSON.stringify({low: VCAM.G.lowK, dbg: VCAM.G.lowDbg, ads: VCAM.IN.ads, fire: VCAM.IN.fire, sp: VCAM.P.sprinting, rl: VCAM.W.reloadT, eq: VCAM.W.equipT, P: [VCAM.P.pos.x, VCAM.P.pos.z, VCAM.P.yaw, VCAM.P.pitch], R: [T.pos.x, T.pos.z, T.yaw], sur: T.surrendered, cuf: T.cuffed, d: VCAM.P.pos.distanceTo(T.pos)})')); await shot('k' + d); }
     await ev('face(' + dists[0] + ', 0.9, 1.62)'); await wait(600); await shot('kside');
   }
   if (MODE === 'stand') {
