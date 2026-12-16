@@ -10,7 +10,7 @@ const VIEWS = {
   ceiling: [0, 1.0, 0, 0.45], floorMat: [0.3, 3.9, 0.2, -0.55],
   pumps: [-1.4, 10.5, 3.3, -0.05], pumpClose: [-3, 13.0, 3.14, -0.1], canopy: [0, 9.0, 2.9, 0.12],
   forecourt: [-9, 10, 4.0, 0.0], backdoor: [-3.5, -5.2, 3.14, -0.05],
-  coffee: [-6.6, -2.4, 1.95, -0.15], atm: [-7.0, 5.0, 1.5708, -0.05], posters: [8.0, -1.6, 0.0, 0.12], outsideFront: [9.0, 14.0, -0.33, 0.0], storefront: [-4.0, 11.0, 0.0, 0.05], gondolaEnd: [0.6, 5.0, 0.0, -0.2]
+  coffee: [-6.6, -2.4, 1.95, -0.15], atm: [-7.0, 5.0, 1.5708, -0.05], posters: [8.0, -1.6, 0.0, 0.12], outsideFront: [9.0, 14.0, -0.33, 0.0], storefront: [-4.0, 11.0, 0.0, 0.05], gondolaEnd: [0.6, 5.0, 0.0, -0.2], coffeeClose: [-8.6, -4.9, 1.5708, -0.28], counterClose: [-5.55, 1.7, 1.5708, -0.5], atmClose: [-8.7, 5.15, 1.5708, -0.1], pumpHose: [0.2, 15.9, 1.5708, -0.2]
 };
 const STATS = '(()=>{ let meshes=0, tris=0, inst=0; VCAM.G.scene.traverse((o)=>{ if(!o.isMesh||!o.visible) return; meshes++; const g=o.geometry; const t=(g.index?g.index.count:g.attributes.position.count)/3; tris+=t*(o.isInstancedMesh?o.count:1); if(o.isInstancedMesh) inst++; }); const a=window.__dc; return new Promise((ok)=>{ requestAnimationFrame(()=>{ const b=window.__dc; requestAnimationFrame(()=>{ ok({meshes, inst, tris:Math.round(tris), drawsPerFrame: window.__dc-b}); }); }); }); })()';
 (async () => {
@@ -21,7 +21,7 @@ const STATS = '(()=>{ let meshes=0, tris=0, inst=0; VCAM.G.scene.traverse((o)=>{
   await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true, deviceScaleFactor: +(process.env.DPR || 3) });
   await p.evaluateOnNewDocument(() => { window.__dc = 0; for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = C.prototype[f]; C.prototype[f] = function () { window.__dc++; return o.apply(this, arguments); }; } });
   const logs = []; p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); }); p.on('pageerror', (e) => logs.push('PAGEERR ' + e.message));
-  await p.goto(process.env.BASE + '?q=low&touch=1');
+  await p.goto(process.env.BASE + '?q=' + (process.env.Q || 'low') + '&touch=1');
   await p.waitForFunction('window.VCAM && VCAM.ready', { timeout: 120000, polling: 500 });
   const ev = (s) => p.evaluate(s); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev('VCAM.start()'); await wait(2500); await ev('VCAM.skipIntro()'); await wait(2000);
