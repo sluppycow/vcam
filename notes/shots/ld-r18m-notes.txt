@@ -1,0 +1,4 @@
+Round 18 merge: r18-gear, r18-veh, r18-ai, r18-gas, all clean --no-ff merges, no conflicts.
+FP check 29/29 states run; one harness flag: carbine sprint-down clipVerts 102 (carrier min depth 9.7 cm vs the 10 cm margin; near plane is 5 cm). armInside carbine-down 32, shotgun-down 164.
+Perf (2 alternated runs, 40 frames, ms/frame): see ld-r18m-perf.txt.
+Skip: PC Space and touch #bSkip both work at t~0.017 and t=8.07.

@@ -1,0 +1,31 @@
+== base run 1
+PERF forward {"avgMs":452.1,"maxMs":597}
+PERF lookdown {"avgMs":255.7,"maxMs":375}
+PERF aisle {"avgMs":480.5,"maxMs":623}
+PERF outside {"avgMs":314.2,"maxMs":351}
+== prev run 1
+PERF forward {"avgMs":531.2,"maxMs":943}
+PERF lookdown {"avgMs":311.5,"maxMs":545}
+PERF aisle {"avgMs":530.7,"maxMs":575}
+PERF outside {"avgMs":345,"maxMs":425}
+== new run 1
+PERF forward {"avgMs":658.7,"maxMs":1400}
+PERF lookdown {"avgMs":364.1,"maxMs":652}
+PERF aisle {"avgMs":648.8,"maxMs":913}
+PERF outside {"avgMs":438.4,"maxMs":489}
+== base run 2
+PERF forward {"avgMs":487.8,"maxMs":608}
+PERF lookdown {"avgMs":273.7,"maxMs":330}
+PERF aisle {"avgMs":506.1,"maxMs":799}
+PERF outside {"avgMs":359.6,"maxMs":429}
+== prev run 2
+PERF forward {"avgMs":521,"maxMs":906}
+PERF lookdown {"avgMs":304.8,"maxMs":553}
+PERF aisle {"avgMs":631.3,"maxMs":1141}
+PERF outside {"avgMs":411.6,"maxMs":539}
+== new run 2
+PERF forward {"avgMs":731.6,"maxMs":1517}
+PERF lookdown {"avgMs":394.8,"maxMs":658}
+PERF aisle {"avgMs":687.3,"maxMs":1101}
+PERF outside {"avgMs":430.5,"maxMs":488}
+DONE
