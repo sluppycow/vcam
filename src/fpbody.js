@@ -26,7 +26,7 @@ export class FPBody {
     if (cr) o.position.y = 0; this.mx.update(dt); o.updateMatrixWorld(true);
     if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0);
       /* r18: looking down tips the head over the chest, so the rig rises toward the chin and fills the lower view (body stays put: arms never overlap it) */
-      const dn = Math.min(1, Math.max(0, (-P.pitch - 0.2) / 0.9)); const d = dn * dn * (3 - 2 * dn); this.dn = d;
+      const dn = Math.min(1, Math.max(0, (-P.pitch - 0.2) / 0.9)); this.sk = (this.sk ?? 1) + ((P.sprinting ? 0.2 : 1) - (this.sk ?? 1)) * Math.min(1, dt * 6); const d = dn * dn * (3 - 2 * dn) * this.sk; this.dn = d; /* sprinting bobs the chest toward the lens, so the lift eases off */
       if (d > 0) { const T = window.LDT || { f: LD_FWD, u: LD_UP, t: LD_TILT }; this.carrier.position.addScaledVector(fwd, T.f * d); this.carrier.position.y += T.u * d; this.carrier.rotation.x = -T.t * d; } } }
 }
 // Thin helmet brim + NVG mount silhouette at the very top of the viewmodel scene
