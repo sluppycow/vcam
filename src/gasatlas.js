@@ -166,7 +166,7 @@ export function productAtlas() {
   BOTTLES.forEach((s, i) => { const [x, y, w, h] = cellRect('bottle', i); drawBottle(g, x, y, w, h, s); });
   CANS.forEach((s, i) => { const [x, y, w, h] = cellRect('can', i); drawCan(g, x, y, w, h, s); });
   BOXES.forEach((s, i) => { const [x, y, w, h] = cellRect('box', i); drawBox(g, x, y, w, h, s, R); });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; _atlas = t; return t;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; _atlas = t; return t;
 }
 
 // price tags: 8 prices x 4 styles, 128x64 cells, 8 columns

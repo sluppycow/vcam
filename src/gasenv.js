@@ -28,9 +28,9 @@ function wearTex() {
   return canvasTexture(W, H, (g) => {
     const R = rng(77); g.clearRect(0, 0, W, H); g.lineCap = 'round'; g.lineJoin = 'round';
     const lane = (pts, wd, a) => { for (const k of [1, 0.72, 0.48, 0.28]) { g.strokeStyle = 'rgba(38,30,20,' + (a * 0.5) + ')'; g.lineWidth = wd * k; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(wx(p[0]), wz(p[1])) : g.moveTo(wx(p[0]), wz(p[1]))); g.stroke(); } };
-    lane([[0, 6], [0, 3.6], [-3, 2.6], [-5.8, 1.7]], 52, 0.20); lane([[0, 5], [1.2, 3.4], [2.3, 2.9]], 34, 0.13); lane([[-1.1, 3], [-1.1, -3.4]], 30, 0.15); lane([[2.3, 3], [2.3, -3.4]], 30, 0.15); lane([[5.7, 3], [5.7, -3.4]], 38, 0.14); lane([[8.3, 3.6], [8.3, -4.6]], 36, 0.17); lane([[-5.7, -1], [-5.7, 4.2]], 40, 0.18); lane([[-4.9, -1.2], [-3.6, -5.2]], 30, 0.1);
+    lane([[0, 6], [0, 3.6], [-3, 2.6], [-5.8, 1.7]], 56, 0.36); lane([[0, 5], [1.2, 3.4], [2.3, 2.9]], 36, 0.26); lane([[-1.1, 3], [-1.1, -3.4]], 32, 0.28); lane([[2.3, 3], [2.3, -3.4]], 32, 0.28); lane([[5.7, 3], [5.7, -3.4]], 40, 0.26); lane([[8.3, 3.6], [8.3, -4.6]], 38, 0.3); lane([[-5.7, -1], [-5.7, 4.2]], 42, 0.32); lane([[-4.9, -1.2], [-3.6, -5.2]], 30, 0.2);
     // contact shadows / dirt under the gondolas and counter
-    for (const gx of [-2.8, 0.6, 4.0]) for (const k of [1, 0.6, 0.3]) { g.fillStyle = 'rgba(20,16,10,' + 0.09 * k + ')'; const m = 0.34 * k; g.fillRect(wx(gx - 0.5 - m), wz(-3.5 - m), (1.0 + 2 * m) / 20 * W, (6 + 2 * m) / 12 * H); }
+    for (const gx of [-2.8, 0.6, 4.0]) for (const k of [1, 0.6, 0.3]) { g.fillStyle = 'rgba(20,16,10,' + 0.16 * k + ')'; const m = 0.34 * k; g.fillRect(wx(gx - 0.5 - m), wz(-3.5 - m), (1.0 + 2 * m) / 20 * W, (6 + 2 * m) / 12 * H); }
     for (const k of [1, 0.6, 0.3]) { g.fillStyle = 'rgba(20,16,10,' + 0.09 * k + ')'; const m = 0.3 * k; g.fillRect(wx(-7 - m), wz(-1 - m), (0.7 + 2 * m) / 20 * W, (5 + 2 * m) / 12 * H); }
     // scuffs and heel marks
     for (let i = 0; i < 900; i++) { const x = R() * W, y = R() * H, a = R() * 6.28, l = 3 + R() * 14; const dk = R() < 0.6; g.strokeStyle = dk ? 'rgba(10,8,6,' + (0.1 + R() * 0.3) + ')' : 'rgba(255,255,250,' + (0.05 + R() * 0.12) + ')'; g.lineWidth = 0.8 + R() * (dk ? 2.2 : 1.2); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + (R() - 0.5) * 4, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
@@ -79,8 +79,15 @@ export function buildEnv(ctx) {
   // ---- floor / ceiling materials ----
   if (lino) { lino.map = floorTex(); lino.needsUpdate = true; lino.roughness = 0.38; }
   if (tileCeil) { tileCeil.map = ceilTex(); tileCeil.needsUpdate = true; tileCeil.roughness = 0.95; }
-  const wear = new THREE.Mesh(new THREE.PlaneGeometry(20, 12), new THREE.MeshStandardMaterial({ map: wearTex(), transparent: true, roughness: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-  wear.rotation.x = -Math.PI / 2; wear.position.set(0, 0.002, 0); wear.renderOrder = 1; scene.add(wear);
+  if (lino) { // wear (traffic lanes, scuffs, spills, footprints) is blended in the floor shader instead of a second full-floor pass
+    const wt = wearTex(); lino.userData.wear = { value: wt };
+    lino.onBeforeCompile = (sh) => {
+      sh.uniforms.wearMap = lino.userData.wear;
+      sh.vertexShader = 'varying vec2 vWear;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWear = (modelMatrix * vec4(position, 1.0)).xz;');
+      sh.fragmentShader = 'uniform sampler2D wearMap;\nvarying vec2 vWear;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n vec4 wc = texture2D(wearMap, vec2((vWear.x + 10.0) / 20.0, 1.0 - (vWear.y + 6.0) / 12.0)); wc.a *= step(abs(vWear.x), 10.0) * step(abs(vWear.y), 6.0); diffuseColor.rgb = mix(diffuseColor.rgb, wc.rgb, wc.a);');
+    };
+    lino.customProgramCacheKey = () => 'linowear'; lino.needsUpdate = true;
+  }
   // entrance mat
   const mt = std(0xffffff, { rough: 0.95, map: matTex() }); const mm = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), mt); mm.rotation.x = -Math.PI / 2; mm.position.set(0, 0.016, 5.1); scene.add(mm);
   const rub = M.mat('rub', std(0x161718, { rough: 0.95 })); M.box(rub, 2.46, 0.014, 0.03, 0, 0.007, 4.485); M.box(rub, 2.46, 0.014, 0.03, 0, 0.007, 5.715); M.box(rub, 0.03, 0.014, 1.26, -1.215, 0.007, 5.1); M.box(rub, 0.03, 0.014, 1.26, 1.215, 0.007, 5.1); M.box(rub, 2.4, 0.012, 1.2, 0, 0.006, 5.1);
@@ -94,9 +101,9 @@ export function buildEnv(ctx) {
     M.box(frame, 0.04, 0.05, 1.31, x - 0.31, 2.955, z); M.box(frame, 0.04, 0.05, 1.31, x + 0.31, 2.955, z); M.box(frame, 0.66, 0.05, 0.04, x, 2.955, z - 0.65); M.box(frame, 0.66, 0.05, 0.04, x, 2.955, z + 0.65);
     lensL.push([x, z, on]); if (on) { poolL.push([x, z]); haloL.push([x, z]); }
   }
-  const lg = new THREE.PlaneGeometry(0.52, 1.17); for (const [x, z] of lensL) { const m = new THREE.Mesh(lg, lens); m.rotation.x = Math.PI / 2; m.position.set(x, 2.938, z); m.renderOrder = 3; scene.add(m); }
-  for (const [x, z] of poolL) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.4), pool); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.006, z); m.renderOrder = 2; scene.add(m); }
-  for (const [x, z] of haloL) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.8), halo); m.rotation.x = Math.PI / 2; m.position.set(x, 2.992, z); m.renderOrder = 2; scene.add(m); }
+  const lg = new THREE.PlaneGeometry(0.52, 1.17); for (const [x, z] of lensL) { const m = new THREE.Mesh(lg, lens); m.name = 'gas_lens'; m.rotation.x = Math.PI / 2; m.position.set(x, 2.938, z); m.renderOrder = 3; scene.add(m); }
+  for (const [x, z] of poolL) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 5.4), pool); m.name = 'gas_pool'; m.rotation.x = -Math.PI / 2; m.position.set(x, 0.006, z); m.renderOrder = 2; scene.add(m); }
+  for (const [x, z] of haloL) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.8), halo); m.name = 'gas_halo'; m.rotation.x = Math.PI / 2; m.position.set(x, 2.992, z); m.renderOrder = 2; scene.add(m); }
   // ---- ceiling hardware: vents, sprinklers, smoke detector, dome cameras, mirror ----
   const vent = M.mat('vent', std(0xc4c4bc, { rough: 0.5, metal: 0.5 })); const blk = M.mat('blk', std(0x101112, { rough: 0.35, metal: 0.4 })); const brass = M.mat('brass', std(0xc8a040, { rough: 0.3, metal: 0.9 })); const redl = M.mat('redl', basic(0xff2a1a));
   for (const [x, z] of [[-2.5, -0.5], [2.5, -0.5], [-7.5, 0.5], [7.5, 1.5]]) { M.box(vent, 0.62, 0.02, 0.62, x, 2.99, z); for (let i = 0; i < 8; i++) M.box(blk, 0.56, 0.006, 0.02, x, 2.975, z - 0.24 + i * 0.07); }
@@ -127,7 +134,7 @@ export function buildEnv(ctx) {
   M.cyl(can, 0.22, 0.2, 0.78, 14, -2.4, 0.4, 5.35); M.cyl(lid, 0.23, 0.23, 0.05, 14, -2.4, 0.81, 5.35); M.box(blk, 0.18, 0.02, 0.05, -2.4, 0.84, 5.2); addBox(-2.64, 5.11, -2.16, 5.59, 0.9);
   const ct = M.mat('carton', std(0xffffff, { rough: 0.9, map: cartonTex() }));
   [[-1.2, 0.2, -5.45, 0.4, 0.4, 0.45, 0.1], [-1.18, 0.6, -5.45, 0.36, 0.36, 0.4, -0.15], [-1.0, 0.2, -4.95, 0.4, 0.4, 0.5, -0.1], [-1.3, 0.2, -4.9, 0.32, 0.4, 0.3, 0.2]].forEach(([x, y, z, w, h, d, ry]) => M.box(ct, w, h, d, x, y, z, ry));
-  addBox(-1.45, -5.7, -0.8, -4.6, 0.85);
+  addBox(-1.45, -5.7, -0.8, -4.65, 0.85);
   // baseboard on the west wall + wall corner guards
   M.box(blk, 0.02, 0.1, 11.8, -9.89, 0.05, 0); M.box(blk, 0.02, 0.1, 11.8, 9.99, 0.05, 0);
   M.build(scene);

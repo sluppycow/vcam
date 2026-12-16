@@ -8,7 +8,7 @@ const LV = [0.12, 0.55, 0.95, 1.35];
 const all = (n) => Array.from({ length: n }, (_, i) => i);
 
 export function buildShelves(scene, low) {
-  const R = rng(4242); const mat = productMaterial(productAtlas()); const st = new Stock(low, mat, { name: 'shelfstock', chunk: (x, y, z) => Math.round(x / 1.4) + ',' + Math.round((z + 0.5) / 2.2) });
+  const R = rng(4242); const mat = productMaterial(productAtlas()); const st = new Stock(low, mat, { name: 'shelfstock', chunk: (x) => (x < -1.1 ? 0 : x < 2.3 ? 1 : 2) });
   const REC = {
     '-2.8,-1': ['box', 'flat', 'bag', 'bag'], '-2.8,1': ['box', 'box', 'bag', 'bag'],
     '0.6,-1': ['bottle2', 'box', 'bag', 'bag'], '0.6,1': ['bottle2', 'bottle', 'can', 'bottle'],
@@ -93,7 +93,7 @@ export function buildCooler(scene, low) {
   G.solids.push(new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.2, len), new THREE.MeshBasicMaterial({ visible: false }))); const stop = G.solids[G.solids.length - 1]; stop.position.set(front - 0.04, 1.2, zc); stop.updateMatrixWorld(true); scene.add(stop);
   addBox(x - 0.5, zA - 0.1, 10.05, zB + 0.1, 2.4);
   // product (self-lit like cooler LEDs)
-  const pm = productMaterial(productAtlas(), { emissive: 0.5, rough: 0.3 }); const st = new Stock(low, pm, { name: 'coolerstock', chunk: (x, y, z) => Math.round(z / 2.25) });
+  const pm = productMaterial(productAtlas(), { emissive: 0.5, rough: 0.3 }); const st = new Stock(low, pm, { name: 'coolerstock', chunk: (x, y, z) => (z < -0.5 ? 0 : 1) });
   const cats = ['can', 'can', 'bottle', 'bottle', 'bottle2', 'can', 'can', 'bottle', 'bottle', 'bottle2', 'bottle', 'can'];
   for (let d = 0; d < nD; d++) levels.forEach((y, li) => {
     const kind = (li === 0 || li === levels.length - 1) && cats[d] !== 'can' ? 'bottle2' : cats[d]; const base = { x0: 9.405, s: -1, y: y + 0.0, z0: zA + d * dw + 0.035, z1: zA + (d + 1) * dw - 0.035, rows: low ? 2 : 3, fill: true, skip: 0.015 };
@@ -107,7 +107,7 @@ export function buildCooler(scene, low) {
 
 // ---------- wall shelving on the north wall + drink pallet ----------
 export function buildWallUnits(scene, low) {
-  const R = rng(99); const st = new Stock(low, productMaterial(productAtlas()), { name: 'wallstock', chunk: (x, y, z) => Math.round(x / 2.5) }); const M = new Merger('wallunit'); const m = M.mat('m', std(0xcfcec6, { rough: 0.5, metal: 0.35 }));
+  const R = rng(99); const st = new Stock(low, productMaterial(productAtlas()), { name: 'wallstock', chunk: (x, y, z) => (x < 0 ? 0 : 1) }); const M = new Merger('wallunit'); const m = M.mat('m', std(0xcfcec6, { rough: 0.5, metal: 0.35 }));
   const lv = [0.18, 0.62, 1.06, 1.5, 1.94];
   for (const [xa, xb] of [[-9.2, -1.8], [1.9, 6.4]]) {
     const xc = (xa + xb) / 2, L = xb - xa; const zf = -5.9;

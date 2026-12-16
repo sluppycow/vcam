@@ -9,7 +9,8 @@ const VIEWS = {
   counter: [-4.6, 3.0, 1.2, -0.25], counterBehind: [-8.6, 0.3, -1.45, -0.05], counterFront: [-5.2, 1.5, 1.5708, -0.25],
   ceiling: [0, 1.0, 0, 0.45], floorMat: [0.3, 3.9, 0.2, -0.55],
   pumps: [-1.4, 10.5, 3.3, -0.05], pumpClose: [-3, 13.0, 3.14, -0.1], canopy: [0, 9.0, 2.9, 0.12],
-  forecourt: [-9, 10, 4.0, 0.0], backdoor: [-3.5, -5.2, 3.14, -0.05]
+  forecourt: [-9, 10, 4.0, 0.0], backdoor: [-3.5, -5.2, 3.14, -0.05],
+  coffee: [-6.6, -2.4, 1.95, -0.15], atm: [-7.0, 5.0, 1.5708, -0.05], posters: [8.0, -1.6, 0.0, 0.12], outsideFront: [9.0, 14.0, -0.33, 0.0], storefront: [-4.0, 11.0, 0.0, 0.05], gondolaEnd: [0.6, 5.0, 0.0, -0.2]
 };
 const STATS = '(()=>{ let meshes=0, tris=0, inst=0; VCAM.G.scene.traverse((o)=>{ if(!o.isMesh||!o.visible) return; meshes++; const g=o.geometry; const t=(g.index?g.index.count:g.attributes.position.count)/3; tris+=t*(o.isInstancedMesh?o.count:1); if(o.isInstancedMesh) inst++; }); const a=window.__dc; return new Promise((ok)=>{ requestAnimationFrame(()=>{ const b=window.__dc; requestAnimationFrame(()=>{ ok({meshes, inst, tris:Math.round(tris), drawsPerFrame: window.__dc-b}); }); }); }); })()';
 (async () => {
@@ -27,7 +28,7 @@ const STATS = '(()=>{ let meshes=0, tris=0, inst=0; VCAM.G.scene.traverse((o)=>{
   await ev('VCAM.P.hp=999; VCAM.G.people.forEach(p => { if (p.kind === "robber") p.fireCd = 1e9; })');
   const fps = async (ms) => ev('new Promise((ok)=>{ let n=0; const t0=performance.now(); const f=()=>{ n++; if(performance.now()-t0<' + ms + ') requestAnimationFrame(f); else ok(+(n/((performance.now()-t0)/1000)).toFixed(2)); }; requestAnimationFrame(f); })');
   if (mode === 'perf') {
-    const res = {}; for (const k of ['entrance', 'aisle1', 'shelfBag', 'cooler', 'counter', 'pumps']) { const v = VIEWS[k]; await ev('VCAM.tp(' + v.join(',') + ')'); await wait(1200); res[k] = await fps(3500); }
+    const res = {}; for (const k of ['entrance', 'aisle1', 'shelfBag', 'cooler', 'counter', 'pumps']) { const v = VIEWS[k]; await ev('VCAM.tp(' + v.join(',') + ')'); await wait(1200); res[k] = await fps(3500); const st = await ev(STATS); res[k] += '/' + st.drawsPerFrame + 'dc'; }
     const info = JSON.stringify(await ev(STATS));
     console.log('PERF ' + JSON.stringify(res) + ' ' + info);
   } else {
