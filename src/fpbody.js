@@ -6,10 +6,11 @@ import { cloneRig, tintRig, hideBones, NEAR_LIGHT } from './fparms.js';
 function fab(color, rep = 2, rough = 0.95) { const n = A.tex.acg_cloth && A.tex.acg_cloth.nor ? A.tex.acg_cloth.nor.clone() : null; if (n) { n.repeat.set(rep, rep); n.needsUpdate = true; } return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, normalMap: n, envMapIntensity: 0.2 }); }
 function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 1), m); o.position.set(x, y, z); o.rotation.x = rx; p.add(o); return o; }
 // First-person body = the real rigged operator model (head + arms collapsed so they never clip the camera), with the plate carrier fitted to the spine.
+const LD_FWD = 0.0, LD_UP = 0.02, LD_TILT = 0.9; /* r18 look-down rig lift */
 export class FPBody {
   constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, (UNIFORMS[lo.uniform] || UNIFORMS.ranger)[3], { shadow: false, noArms: true }); /* look-down body in the uniform's pants colour; its arms are cut in the shader (the viewmodel arms are drawn instead), and so are the head, neck and shoulders - collapsing those bones stretched the detailed body's neck/shoulder skin into a big sheet in view */
     o.scale.setScalar(0.985); G.scene.add(o); this.mx = new THREE.AnimationMixer(o); const clip = (n) => anims.find((c) => c.name === n); this.acts = {}; for (const n of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop']) { const c = clip(n); if (c) { const a = this.mx.clipAction(c); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; this.acts[n] = a; } }
-    this.carrier = buildCarrier(ac, { fp: true }); this.carrier.scale.setScalar(0.985); G.scene.add(this.carrier); /* r17: procedural plate carrier (src/carrier.js) replaces the flat GLB slab */
+    this.carrier = buildCarrier(ac, { fp: true }); this.carrier.scale.setScalar(0.985); this.carrier.rotation.order = 'YXZ'; G.scene.add(this.carrier); /* r17: procedural plate carrier (src/carrier.js) replaces the flat GLB slab */
     o.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
     // gear: looking straight down, the chest/carrier sit ~0.3-0.5 m under the camera and the flashlight + room lights blew them out into a
     // pale gray slab. Matte fabric response + stronger near-camera falloff so the look-down body reads as dark uniform cloth with its weave.
@@ -23,7 +24,10 @@ export class FPBody {
     o.position.set(P.pos.x, -P.crouch * 0.5, P.pos.z).addScaledVector(fwd, -0.19).addScaledVector(rgt, P.leanAmt * 0.6); o.rotation.set(0, P.yaw + Math.PI, 0);
     const w = (n, t) => { const a = this.acts[n]; if (a) a.weight += (t - a.weight) * Math.min(1, dt * 8); }; const cr = P.crouch > 0.5; w('Crouch_Idle_Loop', cr ? 1 : 0); w('Walk_Loop', !cr && P.moving ? 1 : 0); w('Idle_Loop', !cr && !P.moving ? 1 : 0);
     if (cr) o.position.y = 0; this.mx.update(dt); o.updateMatrixWorld(true);
-    if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0); } }
+    if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0);
+      /* r18: looking down tips the head over the chest, so the rig rises toward the chin and fills the lower view (body stays put: arms never overlap it) */
+      const dn = Math.min(1, Math.max(0, (-P.pitch - 0.2) / 0.9)); this.sk = (this.sk ?? 1) + ((P.sprinting ? 0.2 : 1) - (this.sk ?? 1)) * Math.min(1, dt * 6); const d = dn * dn * (3 - 2 * dn) * this.sk; this.dn = d; /* sprinting bobs the chest toward the lens, so the lift eases off */
+      if (d > 0) { const T = window.LDT || { f: LD_FWD, u: LD_UP, t: LD_TILT }; this.carrier.position.addScaledVector(fwd, T.f * d); this.carrier.position.y += T.u * d; this.carrier.rotation.x = -T.t * d; } } }
 }
 // Thin helmet brim + NVG mount silhouette at the very top of the viewmodel scene
 export function helmetBrim(vs, color) { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.3 });
