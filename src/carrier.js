@@ -25,7 +25,7 @@ export function buildCarrier(hex, { fp = false } = {}) { const cust = !fp;
   const cyl = (rt, rb, h, x, y, z, rx, ry, rz, tone, col) => add(new THREE.CylinderGeometry(rt, rb, h, 8, 1), x, y, z, rx, ry, rz, tone, 'plain', col);
   // ---- r17b: everything is placed in the final frame (y up from the spine003 bone). Sternal notch ~ +0.18, collarbones just under it: the front plate bag runs +0.165 (top, just under the collarbones) to -0.125,
   // the mag placard sits on its lower half, the admin pouch on the upper chest, the cummerbund wraps the lower ribs (-0.26..-0.06). Customize measures the leaning rig (bone frame), FP the upright body.
-  const YC = 0.02, FZ = cust ? 0.131 : 0.157, FR = cust ? -0.12 : -0.03, TF = Math.tan(FR); const fz = (y, k) => FZ + k + (y - YC) * TF; /* panel-relative z that follows the tilt */
+  const YC = 0.02, FZ = cust ? 0.131 : 0.157, FR = cust ? -0.12 : -0.17, TF = Math.tan(FR); const fz = (y, k) => FZ + k + (y - YC) * TF; /* panel-relative z that follows the tilt */
   bx(0.27, 0.29, 0.026, 0, YC, fz(YC, 0.006), 1.0, 'molle', FR, 0, 0, 0.004);
   bx(0.285, 0.012, 0.03, 0, 0.165, fz(0.165, 0.015), 0.8, 'plain', FR, 0, 0, 0.004); /* piped top edge */
   // ---- mag placard: three open-top rifle mag pouches, the polymer mags show over the top, bungee retention across each mouth
