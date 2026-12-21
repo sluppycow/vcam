@@ -402,6 +402,14 @@ export class Robber extends Person {
       if (B.neck_01 && B.head) aimBone(B.neck_01, B.head, V().set(0, 1, 0).addScaledVector(f, 0.0), 0.9);
       if (B.pelvis) { const pel = B.pelvis; const wp = pel.getWorldPosition(V()); if (wp.y < 0.98) { wp.y += (0.98 - wp.y) * 0.9; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true); } } }
     { const hd = B.head.getWorldPosition(V()); const dv = hd.sub(cp).setY(0); const dist = dv.length(); if (dist > 1e-3) { this.root.position.addScaledVector(dv.normalize(), 0.45 - dist); this.root.updateMatrixWorld(true); } }
+    // r20 grab life: heavy strained breathing heaves the chest and shoulders; tense head/neck micro-movement
+    const brA = Math.sin(t * 3.6) * 0.7 + Math.sin(t * 7.2 + 1.3) * 0.3; // fast, uneven breath under exertion
+    { const s3 = B.spine_03, nk = B.neck_01; if (s3) { const wp = s3.getWorldPosition(new THREE.Vector3()); wp.y += 0.012 * brA; wp.addScaledVector(f, 0.008 * brA); s3.position.copy(s3.parent.worldToLocal(wp)); s3.updateWorldMatrix(false, true); }
+      for (const sd of ['r', 'l']) { const cl = this.model.getObjectByName('clavicle_' + sd); if (cl) { const ua = B['upperarm_' + sd]; if (ua) { const d0 = ua.getWorldPosition(new THREE.Vector3()).sub(cl.getWorldPosition(V())).normalize(); d0.y += 0.10 * brA + 0.03; aimBone(cl, ua, d0, 0.8); } } }
+      if (s3 && nk) { aimBone(s3, nk, nk.getWorldPosition(new THREE.Vector3()).sub(s3.getWorldPosition(V())).add(V().set(0, 0.06 * brA, 0)), 0.5); }
+      // head: small tense bob/tilt, with a quick jerk when the player pushes back
+      const hd0 = B.head; if (hd0 && nk) { const ms1 = Math.min(1.5, S.mashVis || 0); const jerk = Math.sin(t * 19) * 0.025 * ms1;
+        this._gJerk = jerk; } }
     // his gun is not in his hand any more: hide it while he holds the knife
     if (this.gun) this.gun.visible = false;
     // knife is attached to the right hand bone: the handle runs through the closed fist, the guard sits just past the
@@ -415,7 +423,7 @@ export class Robber extends Person {
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
       const outR = B.upperarm_r.getWorldPosition(new THREE.Vector3()).sub(B.upperarm_l.getWorldPosition(V())).setY(0).normalize(); // robber's own right, from the shoulders
       void rr;
-      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.7).add(V().set(0, -0.25, 0)).addScaledVector(cf, 0.15)); /* elbow swings out and up */ }
+      ik2(B.upperarm_r, B.lowerarm_r, B.hand_r, handT, B.upperarm_r.getWorldPosition(V()).addScaledVector(outR, 0.75 + 0.05 * brA).add(V().set(0, -0.55 + 0.06 * Math.sin(t * 5.1), 0)).addScaledVector(cf, -0.05)); /* r20: athletic elbow, out and down, straining with the breath */ }
     { const H = B.hand_r, M = this.model; const bn = (n) => M.getObjectByName(n);
       let hw = H.getWorldPosition(V());
       let ix, pk = bn('pinky_01_r').getWorldPosition(new THREE.Vector3()), md = bn('middle_01_r').getWorldPosition(new THREE.Vector3());
@@ -459,6 +467,10 @@ export class Robber extends Person {
         const ixA = ix.clone().sub(guardW).dot(dir); if (ixA > -0.006) guardW.addScaledVector(dir, ixA + 0.006);
       }
       this.knife.position.copy(H.worldToLocal(guardW.clone())); this.knife.visible = true;
+      { // r20: muscle tremor in the knife hand as he presses against the operator's arms (less while being shoved back)
+        const ms2 = Math.min(1.5, S.mashVis || 0); const amp = 0.035 * (1 + 0.6 * (1 - fight)) + 0.01 * ms2;
+        const tr = Math.sin(t * 41) * amp + Math.sin(t * 29.3 + 0.7) * amp * 0.6;
+        H.rotateZ(tr); H.rotateX(Math.sin(t * 33.7) * amp * 0.5); H.updateWorldMatrix(false, true); }
       void wob; }
     // left hand grabs the player's vest low in the view
     { const ms = Math.min(1.5, S.mashVis || 0); const cfl = cf.clone().setY(0).normalize(); const crl = V().set(-cfl.z, 0, cfl.x); const tgt = cp.clone().addScaledVector(cfl, 0.30).addScaledVector(crl, -0.03 + Math.sin(t * 25) * 0.012 * ms); tgt.y = cp.y - 0.28 + wob + Math.sin(t * 31) * 0.012 * ms;
@@ -471,6 +483,8 @@ export class Robber extends Person {
       const dq = new THREE.Quaternion().setFromUnitVectors(fz.normalize(), look);
       const want = dq.multiply(hq); const pq = B.head.parent.getWorldQuaternion(new THREE.Quaternion());
       B.head.quaternion.copy(pq.invert().multiply(want)); B.head.updateWorldMatrix(false, true); }
+    { // r20: tense head micro-movement on top of the look-at (small bob with the breath, tilt, jerk when pushed)
+      const jk = this._gJerk || 0; B.head.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.03 * Math.sin(t * 3.6 + 0.8) + jk, 0.025 * Math.sin(t * 1.7), 0.022 * Math.sin(t * 2.3 + 0.4) + jk * 0.5))); B.head.updateWorldMatrix(false, true); }
   }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;

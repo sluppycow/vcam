@@ -205,4 +205,25 @@ export class FPViewArms {
       for (const n in fq) { const bb = B[n.replace(/\./g, '')]; if (bb) bb.quaternion.copy(fq[n]); } h.updateMatrixWorld(true);
       const A3 = angs(pos.clone().sub(WP(fa)).normalize(), hd, nW); const dg = (r) => +THREE.MathUtils.radToDeg(r).toFixed(1); this.wrist[s] = { flex: dg(A3.flex), dev: dg(A3.dev), over: +over(A3).toFixed(2), gap: +(WP(end).distanceTo(pos) * 1000).toFixed(1) }; } this.updElbow();
   }
+
+  // r20 grab: defensive arms during the knife struggle. Targets are in viewmodel space (camera-local, scaled for the vm FOV).
+  // Each hand: palm target, finger direction f, knuckle line t (pinky->index), elbow pole.
+  guard(Hd) { const B = this.B, o = this.o;
+    if (!this._g0) { this._g0 = { pos: o.position.clone(), scale: o.scale.clone(), quat: o.quaternion.clone() }; }
+    o.position.copy(this._g0.pos); o.scale.copy(this._g0.scale); o.quaternion.copy(this._g0.quat);
+    for (const s2 of ['R', 'L']) for (const nm of ['upper_arm', 'forearm']) { const b = B[nm + s2]; if (b) b.userData.len = undefined; } /* twoBoneIK caches bone lengths: re-measure at the current scale */
+    if (Hd.off) o.position.add(Hd.off);
+    if (Hd.s) o.scale.multiplyScalar(Hd.s);
+    o.updateMatrixWorld(true); resetBones(this.chain);
+    for (const s2 of ['R', 'L']) { const u2 = B['upper_arm' + s2]; if (u2 && u2.userData.rp) u2.position.copy(u2.userData.rp); }
+    for (const s2 of ['R', 'L']) for (const nm of ['clavicle', 'deltoid']) { const b = B[nm + s2]; if (b && b.userData.rest) b.quaternion.copy(b.userData.rest); }
+    o.updateMatrixWorld(true);
+    const WP = (b) => b.getWorldPosition(new THREE.Vector3());
+    for (const s of ['R', 'L']) { const H = Hd[s]; if (!H) continue; const h = B['hand' + s], ua = B['upper_arm' + s], fa = B['forearm' + s], end = this.E[s]; if (!h || !ua || !fa || !end) continue;
+      const wrist = wristFor(h, H.palm, H.f, H.t);
+      twoBoneIK(ua, fa, end, wrist, H.pole); end.updateMatrixWorld(true);
+      h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(WP(end))); h.updateMatrixWorld(true);
+      orientHand(h, H.f, H.t); curl(B, s, H.curl); h.updateMatrixWorld(true); }
+  }
+  guardEnd() { if (!this._g0) return; const o = this.o; o.position.copy(this._g0.pos); o.scale.copy(this._g0.scale); o.quaternion.copy(this._g0.quat); this._g0 = null; resetBones(this.chain); }
 }

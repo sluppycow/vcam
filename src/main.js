@@ -537,6 +537,44 @@ function struggle(dt) {
   if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; r.neckSnap(P); UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
   else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
 }
+// r20 knife grab: the operator's own arms come up to catch and brace the attacker's knife wrist/forearm.
+// vmScene stays visible during the struggle but the weapon is stowed (hidden), so only the two viewmodel arms show.
+const GUARD_OFF = new THREE.Vector3(0, 0, -0.25); // shoulders forward so the upper arms stay in front of the lens
+function guardArms(dt) {
+  const S = G.struggle, W = G.arsenal; if (!W || !W.arms) return;
+  if (!S) { if (G.guardOn) { G.guardOn = false; W.arms.guardEnd(); if (G.brim) G.brim.visible = true; W.root.visible = true; } return; }
+  const r = S.r; if (!r || !r.B || !r.B.hand_r) return;
+  G.guardOn = true; G.vmScene.visible = true; W.root.visible = false; if (G.brim) G.brim.visible = false;
+  const cam = G.camera; cam.updateMatrixWorld(true); const inv = cam.matrixWorld.clone().invert();
+  const k = Math.tan(THREE.MathUtils.degToRad(G.vmCam.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+  const CV = (o) => o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv).multiplyScalar(k); // world -> vm space
+  const t = G.time; S.gage = (S.gage || 0) + dt;
+  const mv = Math.min(1.5, S.mashVis || 0), fight = Math.min(1, mv / 1.2);
+  const reach = Math.min(1, S.gage / 0.3); const re = reach * reach * (3 - 2 * reach); // arms come up over ~0.35 s
+  const hw = CV(r.B.hand_r), ew = CV(r.B.lowerarm_r);
+  let fa = hw.clone().sub(ew); if (fa.lengthSq() < 1e-6) fa.set(1, 0, 0); fa.normalize(); // elbow -> wrist
+  const wrist = hw.clone().addScaledVector(fa, -0.035 * k); // just behind the knife fist
+  const fore = hw.clone().addScaledVector(fa, -0.13 * k);   // mid forearm
+  const br = Math.sin(t * 3.1), trem = Math.sin(t * 37) * 0.0016 * k * (1 + mv) + Math.sin(t * 23.3) * 0.0012 * k;
+  const push = 0.05 * fight; // mash: shove the attacker's arm away from the face
+  const bob = 0.004 * k * br;
+  const out = (1 - fight) * 0.012; // not mashing: arms are pressed back toward the lens
+  const mk = (base, dx, dy, dz) => base.clone().add(new THREE.Vector3(dx, dy + bob + trem, dz));
+  let Rp = mk(wrist, 0.01 * k + 0.02 * k * fight, 0.17 * k, 0.035 * k + out * k - push * k);
+  let Lp = mk(fore, -0.005 * k - 0.02 * k * fight, 0.14 * k, 0.03 * k + out * k - push * k);
+  const R0 = new THREE.Vector3(0.16, -0.30, -0.22), L0 = new THREE.Vector3(-0.16, -0.30, -0.22);
+  Rp = R0.clone().lerp(Rp, re); Lp = L0.clone().lerp(Lp, re);
+  const Rf = new THREE.Vector3(-0.85, 0.35, -0.25).normalize(), Rt = new THREE.Vector3(0.1, 0.2, -0.95).normalize();
+  const Lf = new THREE.Vector3(0.85, 0.35, -0.25).normalize(), Lt = new THREE.Vector3(-0.1, -0.2, 0.95).normalize();
+  const grip = { index: [1.05, 1.25, 0.8], middle: [1.1, 1.3, 0.85], ring: [1.1, 1.3, 0.85], pinky: [1.1, 1.3, 0.85], thumb: [0.35, 0.45, 0.35] };
+  const arms = W.arms;
+  arms.guard({ off: GUARD_OFF, s: 0.55, k,
+    R: { palm: Rp, f: Rf, t: Rt, pole: new THREE.Vector3(0.6, -0.8, -0.6), curl: grip },
+    L: { palm: Lp, f: Lf, t: Lt, pole: new THREE.Vector3(-0.6, -0.8, -0.6), curl: grip },
+  });
+  const o = arms.o; o.position.y += 0.006 * br + 0.003 * Math.sin(t * 6.2); o.position.x += 0.004 * Math.sin(t * 1.9) + 0.003 * mv * Math.sin(t * 21);
+  o.updateMatrixWorld(true);
+}
 // ---------- loop ----------
 let last = performance.now(), fpsA = 60;
 function frame(now) {
@@ -548,7 +586,7 @@ function frame(now) {
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud();
-    for (const d of G.doors) d.update(dt); fx.update(dt);
+    guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt);
     for (const f of G.flick) { f.t -= dt; if (f.t <= 0) { f.off = Math.random() < f.f; f.t = f.off ? 0.03 + Math.random() * 0.12 : 0.2 + Math.random() * 3; if (f.off && Math.random() < 0.5) AU.play('buzz', { pos: f.l.position.toArray(), vol: 0.15, offset: 0.2, dur: 0.15 }); } f.l.intensity = f.off ? f.l.userData.base * 0.08 : f.l.userData.base; }
     if (G.tubes) { G.tubes[2].material.color.setScalar(G.flick[0] && G.flick[0].off ? 0.1 : 1); }
     const ph = Math.floor(G.time * 3.2) % 2; if (G.police) { if (G.police.length > 1) { G.police[0].intensity = ph ? 26 : 0; G.police[1].intensity = ph ? 0 : 26; } else { G.police[0].color.setHex(ph ? 0xff1020 : 0x1040ff); G.police[0].intensity = 22; } }
