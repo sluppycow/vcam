@@ -1,0 +1,34 @@
+Round 19 perf, iPhone UA/touch/DPR3/LOW, SwiftShader, 40 frames, ms/frame. base=b9f61c3 (live), prev=0a0d675 (round 18), new=merged round 19. Alternated base, prev, new.
+== base run 1
+PERF forward {"avgMs":682.5,"maxMs":2284}
+PERF lookdown {"avgMs":380.6,"maxMs":631}
+PERF aisle {"avgMs":621.4,"maxMs":692}
+PERF outside {"avgMs":424.4,"maxMs":652}
+== prev run 1
+PERF forward {"avgMs":472.4,"maxMs":525}
+PERF lookdown {"avgMs":275.3,"maxMs":360}
+PERF aisle {"avgMs":444.5,"maxMs":772}
+PERF outside {"avgMs":322.1,"maxMs":364}
+== new run 1
+PERF forward {"avgMs":732,"maxMs":3638}
+PERF lookdown {"avgMs":394.5,"maxMs":837}
+PERF aisle {"avgMs":652.4,"maxMs":923}
+PERF outside {"avgMs":406.3,"maxMs":467}
+== base run 2
+PERF forward {"avgMs":699,"maxMs":2969}
+PERF lookdown {"avgMs":380.1,"maxMs":630}
+PERF aisle {"avgMs":2755.2,"maxMs":82831}
+PERF outside {"avgMs":437.6,"maxMs":498}
+== prev run 2
+PERF forward {"avgMs":555.5,"maxMs":939}
+PERF lookdown {"avgMs":260,"maxMs":296}
+PERF aisle {"avgMs":465.7,"maxMs":500}
+PERF outside {"avgMs":322.3,"maxMs":352}
+== new run 2
+PERF forward {"avgMs":910.1,"maxMs":9403}
+PERF lookdown {"avgMs":396.8,"maxMs":671}
+PERF aisle {"avgMs":694.9,"maxMs":762}
+PERF outside {"avgMs":479.2,"maxMs":580}
+DONE
+
+Note: base run 2 aisle (2755 ms) is an outlier spike; base runs were slower than prev runs, which contradicts round 18, so treat absolute numbers as noisy.

@@ -1,0 +1,5 @@
+Round 19 merge: r19-gear (ef5ee23), r19-veh (d9a84bd), r19-gas (266726e); all clean --no-ff merges, no conflicts.
+FP check 29/29: head/body-arm verts 0, extra arm meshes 0, view arm meshes 1, clipVerts 0 in all states (carbine sprint-down was 102 in round 18). armInside carbine-down 33, shotgun-down 165 (unchanged from r18).
+Skip: PC Space and touch #bSkip both end the intro at t~0.02 and t=8.07. PC fire after skip: hold fired 30->28, R reload started. Touch fire 30->28, reload started.
+An earlier skip/fire attempt, run while 3 screenshot jobs were running in parallel, failed (PC skip at t~0 did not register, fire did not fire); rerun alone it passed. Space skip is applied on the next game frame.
+Customize: MOLLE webbing rows visible on front and back carrier, dark and regular; front partly hidden by the rifle.
