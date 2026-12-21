@@ -7,6 +7,7 @@ function fab(color, rep = 2, rough = 0.95) { const n = A.tex.acg_cloth && A.tex.
 function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 1), m); o.position.set(x, y, z); o.rotation.x = rx; p.add(o); return o; }
 // First-person body = the real rigged operator model (head + arms collapsed so they never clip the camera), with the plate carrier fitted to the spine.
 const LD_FWD = 0.0, LD_UP = 0.02, LD_TILT = 0.9; /* r18 look-down rig lift */
+const LD_SPRINT_BACK = 0.03, LD_SPRINT_DOWN = 0.015; /* r19 sprint-down clearance */
 export class FPBody {
   constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, (UNIFORMS[lo.uniform] || UNIFORMS.ranger)[3], { shadow: false, noArms: true }); /* look-down body in the uniform's pants colour; its arms are cut in the shader (the viewmodel arms are drawn instead), and so are the head, neck and shoulders - collapsing those bones stretched the detailed body's neck/shoulder skin into a big sheet in view */
     o.scale.setScalar(0.985); G.scene.add(o); this.mx = new THREE.AnimationMixer(o); const clip = (n) => anims.find((c) => c.name === n); this.acts = {}; for (const n of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop']) { const c = clip(n); if (c) { const a = this.mx.clipAction(c); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; this.acts[n] = a; } }
@@ -27,7 +28,7 @@ export class FPBody {
     if (this.carrier && this.B.spine003) { const sp = this.B.spine003.getWorldPosition(new THREE.Vector3()); this.carrier.position.copy(sp); this.carrier.rotation.set(0, P.yaw + Math.PI, 0);
       /* r18: looking down tips the head over the chest, so the rig rises toward the chin and fills the lower view (body stays put: arms never overlap it) */
       const dn = Math.min(1, Math.max(0, (-P.pitch - 0.2) / 0.9)); this.sk = (this.sk ?? 1) + ((P.sprinting ? 0.2 : 1) - (this.sk ?? 1)) * Math.min(1, dt * 6); const d = dn * dn * (3 - 2 * dn) * this.sk; this.dn = d; /* sprinting bobs the chest toward the lens, so the lift eases off */
-      if (d > 0) { const T = window.LDT || { f: LD_FWD, u: LD_UP, t: LD_TILT }; this.carrier.position.addScaledVector(fwd, T.f * d); this.carrier.position.y += T.u * d; this.carrier.rotation.x = -T.t * d; } } }
+      if (d > 0) { const T = window.LDT || { f: LD_FWD, u: LD_UP, t: LD_TILT }; this.carrier.position.addScaledVector(fwd, T.f * d); this.carrier.position.y += T.u * d; this.carrier.rotation.x = -T.t * d; } /* r19: sprinting, the head bob drops the camera toward the chest at the bottom of each stride, and at some bob phases the carrier's near edge came inside the 10 cm clip margin (sprint-down clipVerts up to ~100). While sprinting and looking down, ease the carrier back toward the body and a touch down, keeping the r18 lift/tilt itself. */ const sb = Math.min(1, Math.max(0, (1 - this.sk) / 0.8)) * dn * dn * (3 - 2 * dn); if (sb > 0) { this.carrier.position.addScaledVector(fwd, -LD_SPRINT_BACK * sb); this.carrier.position.y -= LD_SPRINT_DOWN * sb; } } }
 }
 // Thin helmet brim + NVG mount silhouette at the very top of the viewmodel scene
 export function helmetBrim(vs, color) { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.3 });
