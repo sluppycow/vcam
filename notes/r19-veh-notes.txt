@@ -1,0 +1,17 @@
+r19-veh (base 0a0d675, round 18 merge): src/intro.js only.
+1 brighter cabin: LED ceiling lights 5.5 -> 12.0 (range 7.5, decay 1.25), rear-opening fill 3.6 -> 5.2, dash glow 1.8 -> 2.6, dome tint 0xff2a18 -> 0xff6a40.
+   The scene's existing hemisphere light is lifted to 0.42 (neutral 0xa4a8ac / 0x242321) only while the camera is in the cabin / at the rear, fades back as the
+   player steps out, and is restored exactly in finish() (also on skip), so gameplay keeps the round 18 night lighting. No new lights => no shader recompile.
+   Strobe / roof light dimmed inside the cabin so the red/blue flashes don't wash out the crew.
+   Mean frame luma (844x390): t=1.0 21.6 -> 33.6, t=3.0 24.8 -> 38.0, t=5.0 26.9 -> 39.4, t=6.5 26.6 -> 38.9, t=7.5 19.6 -> 27.2.
+2 crew tones: round 18 drew the crew with one flat 0x3b3f3a Lambert colour, so faces were the same pale olive-grey as the kit. Now the matte Lambert material
+   uses tintRig's vertex colours: face/neck get natural skin (0xa87456 and 0x7a4f3a), uniform/kit dark charcoal (0x232523), gloves 0x171816.
+   An earlier WIP used navy 0x2e3541 sleeves plus a blue hemisphere tint, which made the kit pale blue; replaced with charcoal + neutral ambient.
+   Carrier 0x444842, helmet 0x3a3e3a (slightly lighter matte, still dark).
+3 kept: all round 18 fixes (brighter cabin base, open BearCat rear, officer exit path clear of the camera, truck matrix refresh before exit) and intro skip
+   (PC Space, touch #bSkip).
+Checks (headless Chrome, software GL, box under heavy load ~0.3 fps, so fire is held ~9 s):
+   PC Space skip at t=0.02 -> intro ended, hemi back to 0.05, fire: carbine 30 -> 27.
+   PC Space skip at t=8.07 -> intro ended, hemi 0.05, fire 30 -> 28.
+   Touch #bSkip at t=0.03 -> intro ended, hemi 0.05, FIRE button 30 -> 24.
+   Round 18 base, PC Space skip at t=0.02: fire 30 -> 28 (same behaviour).
