@@ -185,6 +185,143 @@ function sleeveForearms(model) {
     sh.fragmentShader = 'varying float vHand; varying float vFore; varying vec3 vLP; varying vec3 vArmV; uniform vec3 uAD; uniform float uFK;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float sl = smoothstep(0.2, 0.7, vFore); float wv = 0.8 + 0.2 * sin(vMapUv.x * 1800.0) * sin(vMapUv.y * 1800.0); vec3 q = vec3(abs(vLP.x), vLP.y, vLP.z); vec3 pp = normalize(cross(uAD, vec3(0.0, 0.0, 1.0))); float ph = dot(q, uAD) * uFK + 1.1 * sin(dot(q, pp) * uFK * 0.5 + dot(q, uAD) * uFK * 0.13); float fo = 0.5 + 0.5 * cos(ph); float cr = 0.30 + 0.85 * smoothstep(0.1, 0.9, fo); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.100, 0.104, 0.112) * wv * cr, sl); float hd = smoothstep(0.35, 0.8, vHand); float lt = 0.8 + 0.2 * sin(vMapUv.x * 900.0 + sin(vMapUv.y * 500.0)) * sin(vMapUv.y * 700.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.10, 0.053) * lt, hd); }').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float sl2 = smoothstep(0.2, 0.7, vFore); vec3 q2 = vec3(abs(vLP.x), vLP.y, vLP.z); vec3 pp2 = normalize(cross(uAD, vec3(0.0, 0.0, 1.0))); float ph2 = dot(q2, uAD) * uFK + 1.1 * sin(dot(q2, pp2) * uFK * 0.5 + dot(q2, uAD) * uFK * 0.13); normal = normalize(normal + 0.8 * sl2 * sin(ph2) * normalize(vArmV)); }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.95, smoothstep(0.2, 0.7, vFore));').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
  { float sl = smoothstep(0.2, 0.7, vFore); vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.05; reflectedLight.directDiffuse = mix(dd, dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0), sl); reflectedLight.directSpecular *= 1.0 - 0.7 * sl; }`); };
   m.customProgramCacheKey = () => 'robberSleeve'; m.needsUpdate = true; }
+// r20 knife grab: close-up arm/hand detail. Bind-pose (metre) coordinates baked per vertex so the sleeve weave, folds,
+// elbow creases, ribbed cuff and the glove's finger separations stay glued to the skin while the arm moves.
+const ARM_RE = /^(clavicle|upperarm|lowerarm)_([lr])$/, HAND_RE = /^(hand|index|middle|ring|pinky|thumb)_/;
+function bakeArmDetail(mesh) {
+  const g = mesh.geometry; if (g.attributes.aArmD) return g.attributes.aArmD.array;
+  const sk = mesh.skeleton, bones = sk.bones, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, n = g.attributes.position.count;
+  // bind-pose bone positions in mesh space
+  const bp = bones.map((b, i) => new THREE.Vector3().setFromMatrixPosition(sk.boneInverses[i].clone().invert()));
+  const bi = (nm) => bones.findIndex((b) => b.name === nm);
+  // bind-pose skinned position of each vertex, in mesh space (metres)
+  const P = new Float32Array(n * 3), v = new THREE.Vector3(), tmp = new THREE.Matrix4(), acc = new THREE.Vector3();
+  const PA = g.attributes.position;
+  for (let i = 0; i < n; i++) { v.fromBufferAttribute(PA, i).applyMatrix4(mesh.bindMatrix); P[3 * i] = v.x; P[3 * i + 1] = v.y; P[3 * i + 2] = v.z; }
+  // per side frames: upper arm (shoulder->elbow), forearm (elbow->wrist), hand (wrist->middle knuckle)
+  const F = {};
+  for (const s of ['l', 'r']) { const ua = bi('upperarm_' + s), la = bi('lowerarm_' + s), ha = bi('hand_' + s), mk = bi('middle_01_' + s); if (la < 0 || ha < 0) continue;
+    const E = bp[la], W = bp[ha], S = ua >= 0 ? bp[ua] : E;
+    F[s] = { E, W, S, ua: E.clone().sub(S), fa: W.clone().sub(E), hd: mk >= 0 ? bp[mk].clone().sub(W) : W.clone().sub(E), fl: W.distanceTo(E) }; }
+  const segDist = (p, a, d) => { const L2 = d.lengthSq(); let t = L2 > 0 ? p.clone().sub(a).dot(d) / L2 : 0; t = Math.max(0, Math.min(1, t)); return p.distanceTo(a.clone().addScaledVector(d, t)); };
+  const FING = { l: [], r: [] };
+  for (const s of ['l', 'r']) for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) { const a = bi(f + '_01_' + s); if (a < 0) continue; let e = -1; for (let j = 3; j >= 2; j--) { const q = bi(f + '_0' + j + '_' + s); if (q >= 0) { e = q; break; } } if (e < 0) continue; const tip = bp[e].clone().add(bp[e].clone().sub(bp[a]).multiplyScalar(0.45)); FING[s].push({ f, a: bp[a], d: tip.sub(bp[a]) }); }
+  const out = new Float32Array(n * 4);
+  const p = new THREE.Vector3(), rel = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    p.set(P[3 * i], P[3 * i + 1], P[3 * i + 2]);
+    let wArm = 0, wHand = 0, wUp = 0, wLo = 0, wEl = 0; const sideW = { l: 0, r: 0 }; const fw = {};
+    for (let k = 0; k < 4; k++) { const b = SI.getComponent(i, k), w = SW.getComponent(i, k); if (!w) continue; const nm = bones[b].name;
+      const side = nm.slice(-1);
+      if (ARM_RE.test(nm) || /^lowerarm_twist|^upperarm_twist/.test(nm)) { wArm += w; sideW[side] += w; if (/upperarm/.test(nm)) wUp += w; if (/lowerarm/.test(nm)) wLo += w; }
+      if (HAND_RE.test(nm)) { wHand += w; sideW[side] += w; const f = nm.split('_')[0]; fw[f] = (fw[f] || 0) + w; }
+    }
+    const s = sideW.l > sideW.r ? 'l' : 'r'; const fr = F[s];
+    let t = 0, th = 0, part = 0;
+    if (fr && (wArm + wHand) > 0.01) {
+      // nearest segment decides which frame
+      const dU = segDist(p, fr.S, fr.ua), dF = segDist(p, fr.E, fr.fa), dH = segDist(p, fr.W, fr.hd);
+      let org, dir, base;
+      if (wHand > 0.5 || (dH < dF && dH < dU)) { org = fr.W; dir = fr.hd; base = 2; part = 2; }
+      else if (dF <= dU || wLo >= wUp) { org = fr.E; dir = fr.fa; base = 1; part = 1; }
+      else { org = fr.S; dir = fr.ua; base = 0; part = 0; }
+      const dl = dir.length() || 1; const dn = dir.clone().divideScalar(dl);
+      rel.copy(p).sub(org); const along = rel.dot(dn); t = base + along / dl;
+      const perp = rel.addScaledVector(dn, -along); th = Math.atan2(perp.y, perp.z) + (perp.x < 0 ? 0 : 0); // angle around the limb
+      th = Math.atan2(perp.dot(new THREE.Vector3(0, 1, 0).addScaledVector(dn, -dn.y).normalize()), perp.dot(new THREE.Vector3().crossVectors(dn, new THREE.Vector3(0, 1, 0).addScaledVector(dn, -dn.y)).normalize()));
+    }
+    // finger separation: a vertex sitting between two different fingers (similar distance to both finger axes,
+    // clearly nearer to them than a vertex in the middle of one finger) marks the gap between the fingers
+    let sep = 0;
+    if (wHand > 0.4 && fr) {
+      const best = {};
+      for (const fb of FING[s]) { const d = segDist(p, fb.a, fb.d); if (best[fb.f] === undefined || d < best[fb.f]) best[fb.f] = d; }
+      const ds = Object.values(best).sort((a, b) => a - b);
+      if (ds.length > 1) { const gap = ds[1] - ds[0]; sep = Math.max(0, Math.min(1, (0.040 - ds[1]) / 0.018)); }
+    }
+    out[4 * i] = t; out[4 * i + 1] = th; out[4 * i + 2] = wArm; out[4 * i + 3] = sep;
+  }
+  g.setAttribute('aArmD', new THREE.BufferAttribute(out, 4));
+  const hw = new Float32Array(n); for (let i = 0; i < n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (HAND_RE.test(bones[SI.getComponent(i, k)].name)) w += SW.getComponent(i, k); hw[i] = w; }
+  g.setAttribute('aHnd', new THREE.BufferAttribute(hw, 1));
+  return out;
+}
+// Inject close-up fabric / leather detail into a robber material. kind: 'sleeve' (skin shaded as sleeve), 'suit' (jacket/coverall sleeve), 'glove'.
+function armDetailShader(m, kind) {
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey; const uGM = { value: m.userData.gm || 0 };
+  m.onBeforeCompile = (sh, rd) => {
+    if (prev) prev.call(m, sh, rd);
+    sh.uniforms.uGloveMesh = uGM;
+    sh.fragmentShader = 'uniform float uGloveMesh;\n' + sh.fragmentShader;
+    sh.vertexShader = 'attribute vec4 aArmD; attribute float aHnd; varying vec4 vArmD; varying float vHnd;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vArmD = aArmD; vHnd = aHnd;');
+    let body = '';
+    if (kind !== 'glove') {
+      body = `
+      { float t = vArmD.x, th = vArmD.y; float sl = smoothstep(0.15, 0.55, vArmD.z) * (1.0 - smoothstep(0.35, 0.75, vHnd));
+        float wv = sin(th * 46.0 + t * 38.0) * sin(th * 46.0 - t * 38.0 + 1.3);
+        float yarn = sin(th * 17.0 + 2.0 * sin(t * 9.0)) * 0.5 + 0.5;
+        float foldPh = t * 27.0 + 2.4 * sin(th * 1.0 + t * 3.1) + 0.9 * sin(th * 2.0 - t * 1.7);
+        float fold = 0.5 + 0.5 * sin(foldPh);
+        float foldMask = 0.55 + 0.45 * smoothstep(0.55, 1.05, t);
+        float foldShade = mix(1.0, 0.50 + 0.66 * smoothstep(0.15, 0.85, fold), foldMask);
+        float el = exp(-pow((t - 1.0) * 5.5, 2.0));
+        float elCr = 0.5 + 0.5 * sin(t * 62.0 + 1.6 * sin(th * 2.0));
+        foldShade *= 1.0 - el * 0.28 * (1.0 - elCr);
+        float cuff = smoothstep(1.76, 1.82, t) * (1.0 - smoothstep(2.0, 2.06, t));
+        float rib = 0.5 + 0.5 * sin(th * 34.0);
+        float cuffShade = mix(1.0, 0.70 + 0.22 * rib, cuff);
+        float seam = exp(-pow((t - 1.79) * 60.0, 2.0));
+        cuffShade *= 1.0 - 0.35 * seam;
+        float lseam = exp(-pow(atan(sin(th - 2.3), cos(th - 2.3)) * 22.0, 2.0)) * smoothstep(0.2, 0.5, t) * (1.0 - cuff);
+        float shade = (0.92 + 0.10 * wv) * (0.95 + 0.08 * yarn) * foldShade * cuffShade * (1.0 - 0.30 * lseam);
+        diffuseColor.rgb *= mix(1.0, shade, sl);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.80, 0.81, 0.84), sl * 0.8);
+        // bare-handed robber (commuter): the hand is shaded as a tan leather glove; separate the curled fingers
+        float hd = smoothstep(0.3, 0.7, vHnd) * (1.0 - sl);
+        float gsep = smoothstep(0.12, 0.7, vArmD.w) * smoothstep(2.7, 2.95, t);
+        float gkn = (exp(-pow((t - 3.02) * 34.0, 2.0)) + exp(-pow((t - 3.30) * 34.0, 2.0))) * smoothstep(2.9, 3.05, t);
+        float ggr = sin(th * 95.0 + t * 61.0) * sin(th * 71.0 - t * 83.0);
+        float gshade = (0.92 + 0.12 * ggr) * (1.0 - 0.85 * gsep) * (1.0 - 0.35 * gkn);
+        diffuseColor.rgb *= mix(1.0, gshade, hd);
+        // bare hand -> black tactical glove: dark leather albedo, so it reads as a glove rather than pale skin
+        float glv = hd * 1.0;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.070, 0.067, 0.064) * (0.88 + 0.22 * ggr) * (1.0 - 0.75 * gsep), glv);
+      }`;
+    } else {
+      body = `
+      { float t = vArmD.x, th = vArmD.y; float hd = smoothstep(0.3, 0.7, vHnd);
+        float gr = sin(th * 95.0 + t * 61.0) * sin(th * 71.0 - t * 83.0);
+        float gr2 = sin(th * 31.0 + t * 23.0);
+        float sep = smoothstep(0.12, 0.7, vArmD.w) * smoothstep(2.7, 2.95, t);
+        float kn = 0.0;
+        kn += exp(-pow((t - 3.02) * 34.0, 2.0)); kn += exp(-pow((t - 3.30) * 34.0, 2.0));
+        kn *= smoothstep(2.9, 3.05, t);
+        float gc = smoothstep(1.92, 1.98, t) * (1.0 - smoothstep(2.12, 2.18, t));
+        float shade = (0.95 + 0.07 * gr) * (0.97 + 0.05 * gr2);
+        shade *= 1.0 - 0.85 * sep;
+        shade *= 1.0 - 0.22 * kn;
+        shade *= 1.0 - 0.18 * gc;
+        diffuseColor.rgb *= mix(1.0, shade, hd);
+        diffuseColor.rgb *= 0.62; // tan-brown leather work glove, not pale tan, so it separates from the lit blade
+      }`;
+    }
+    sh.fragmentShader = 'varying vec4 vArmD; varying float vHnd;\n' + (sh.fragmentShader.includes('#include <lights_physical_fragment>') ? sh.fragmentShader.replace('#include <lights_physical_fragment>', body + '\n#include <lights_physical_fragment>') : sh.fragmentShader.replace('#include <lights_fragment_begin>', body + '\n#include <lights_fragment_begin>'));
+    if (kind !== 'glove') {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n      { float sln = smoothstep(0.15, 0.55, vArmD.z) * (1.0 - smoothstep(0.35, 0.75, vHnd)); float fp = vArmD.x * 27.0 + 2.4 * sin(vArmD.y + vArmD.x * 3.1); normal = normalize(normal + sln * 0.35 * cos(fp) * vec3(0.0, 1.0, 0.0)); }');
+    }
+    { const cr = `
+      { float hc = smoothstep(0.3, 0.7, vHnd); vec3 dx = dFdx(normal), dy = dFdy(normal); float cv = length(dx) + length(dy);
+        float crease = smoothstep(0.05, 0.28, cv);
+        diffuseColor.rgb *= 1.0 - hc * 0.75 * crease; }`;
+      if (sh.fragmentShader.includes('#include <lights_physical_fragment>')) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', cr + '\n#include <lights_physical_fragment>'); }
+    { // r20: the close-range grab flashlight lit the gloves into a pale gray/tan smear; keep glove leather dark and matte so finger gaps and knuckle creases read
+      const gl = kind === 'glove' ? 'hdL = smoothstep(0.3, 0.7, vHnd); capL = 0.13;' : 'hdL = smoothstep(0.3, 0.7, vHnd) * (1.0 - uGloveMesh); capL = 0.11;';
+      const lc = `{ float hdL, capL; ${gl} vec3 ddL = reflectedLight.directDiffuse; float mL = max(ddL.r, max(ddL.g, ddL.b)); reflectedLight.directDiffuse = mix(ddL, ddL * (mL > 1e-5 ? capL * (1.0 - exp(-mL / capL)) / mL : 1.0), hdL); reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, min(reflectedLight.indirectDiffuse, vec3(capL * 1.2)), hdL); reflectedLight.directSpecular *= 1.0 - 0.8 * hdL; reflectedLight.indirectSpecular *= 1.0 - 0.6 * hdL; }`;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + lc); }
+  };
+  const pk = prevKey ? prevKey.call(m) : '';
+  m.customProgramCacheKey = () => pk + '|armDetail20_' + kind; m.needsUpdate = true;
+}
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
@@ -194,6 +331,8 @@ export class Robber extends Person {
     for (const o of this.meshes) if (/suit/.test(o.name)) { const m = o.material; m.onBeforeCompile = (sh) => { sh.vertexShader = 'varying vec3 vLP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLP = position;'); sh.fragmentShader = 'varying vec3 vLP;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float wr = sin(vLP.y * 55.0 + sin(vLP.x * 33.0) * 2.2) * sin(vLP.x * 41.0 - vLP.z * 29.0 + vLP.y * 12.0); float wf = 0.5 + 0.5 * wr; diffuseColor.rgb *= 0.78 + 0.34 * wf; }').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float w1 = sin(vLP.y * 55.0 + sin(vLP.x * 33.0) * 2.2) * sin(vLP.x * 41.0 - vLP.z * 29.0 + vLP.y * 12.0); float w2 = cos(vLP.y * 37.0 - vLP.z * 23.0) * sin(vLP.x * 29.0 + vLP.y * 9.0); normal = normalize(normal + 0.22 * vec3(w1, w2, 0.0)); }').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.075; reflectedLight.directDiffuse = dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0); }`); }; m.customProgramCacheKey = () => 'robberSuitCap'; } // close-range flashlight (grab) would blow the clothing out to a pale smear
     for (const o of this.meshes) if (/gloves/.test(o.name)) { const m = o.material; m.color.setRGB(1, 1, 1); /* tan-brown leather work glove, clearly lighter than the charcoal sleeve; lift black glove albedo so the gloved fists read in the dark grab */ m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { float l = dot(diffuseColor.rgb, vec3(0.3333)); diffuseColor.rgb = vec3(0.185, 0.108, 0.057) * (0.55 + 0.95 * clamp(l * 2.2, 0.0, 1.0)); }').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { vec3 dd = reflectedLight.directDiffuse; float m = max(dd.r, max(dd.g, dd.b)); float cap = 0.085; reflectedLight.directDiffuse = dd * (m > 1e-5 ? cap * (1.0 - exp(-m / cap)) / m : 1.0); }').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n { float rim = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 3.0); gl_FragColor.rgb += vec3(0.10, 0.095, 0.09) * rim; }'); }; m.customProgramCacheKey = () => 'robberGloveRim'; }
+    const hasGlove = this.meshes.some((q) => /gloves/.test(q.name));
+    for (const o of this.meshes) if (/body$|suit|gloves/.test(o.name)) { bakeArmDetail(o); o.material.userData.gm = hasGlove ? 1 : 0; armDetailShader(o.material, /gloves/.test(o.name) ? 'glove' : /suit/.test(o.name) ? 'suit' : 'sleeve'); }
     const mask = buildRobberMask(this.model) || new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ map: MASK_TEX, roughness: 0.95 })); this.mask = mask; this.fitMask = mask.name === 'robberMask'; this.vest = robberVest(this);
     const mo = new THREE.Mesh(mask.geometry, this.omat); mo.scale.setScalar(1.09); mo.visible = false; mask.add(mo); this.outs.push(mo);
     const gs = A.models.service_pistol; this.gun = new THREE.Group(); if (gs) { const c = gs.scene.clone(true); c.traverse((o) => { if (/_b$|magazine_empty|bullet/.test(o.name)) o.visible = false; }); c.position.set(-0.02, -0.03, 0); this.gun.add(c); } G.scene.add(this.gun);
