@@ -1,0 +1,22 @@
+r19 gas perf: iPhone UA, DPR3, 844x390, LOW, SwiftShader. avg ms/frame over 40 frames (lower = faster), alternated r19-gas / 0a0d675 / db0c322 / b9f61c3, 2 runs.
+dc = draw calls submitted per frame, tri = triangles submitted per frame (includes vmScene; varies with random props/people).
+== r19 run 1
+PERF {"forward":{"avgMs":762.4,"maxMs":3499,"dc":564,"tri":1234945},"lookdown":{"avgMs":373.4,"maxMs":614,"dc":224,"tri":464042},"aisle":{"avgMs":626.9,"maxMs":674,"dc":531,"tri":1208375},"outside":{"avgMs":424.5,"maxMs":688,"dc":587,"tri":1239618}}
+== base run 1
+PERF {"forward":{"avgMs":716.1,"maxMs":2917,"dc":578,"tri":1477413},"lookdown":{"avgMs":390.3,"maxMs":668,"dc":232,"tri":566308},"aisle":{"avgMs":666.7,"maxMs":728,"dc":547,"tri":1445645},"outside":{"avgMs":429.3,"maxMs":661,"dc":601,"tri":1482086}}
+== db run 1
+PERF {"forward":{"avgMs":551.7,"maxMs":813,"dc":571,"tri":1141479},"lookdown":{"avgMs":321.4,"maxMs":430,"dc":226,"tri":342498},"aisle":{"avgMs":532.7,"maxMs":681,"dc":543,"tri":1140957},"outside":{"avgMs":347.6,"maxMs":414,"dc":584,"tri":1144814}}
+== b9 run 1
+PERF {"forward":{"avgMs":502.5,"maxMs":822,"dc":605,"tri":1320907},"lookdown":{"avgMs":267.4,"maxMs":308,"dc":249,"tri":398632},"aisle":{"avgMs":464,"maxMs":554,"dc":559,"tri":1258593},"outside":{"avgMs":344.2,"maxMs":419,"dc":627,"tri":1359684}}
+== r19 run 2
+PERF {"forward":{"avgMs":705.2,"maxMs":2889,"dc":568,"tri":1314853},"lookdown":{"avgMs":378.5,"maxMs":647,"dc":224,"tri":467538},"aisle":{"avgMs":623.5,"maxMs":734,"dc":529,"tri":1266279},"outside":{"avgMs":414.6,"maxMs":625,"dc":591,"tri":1319526}}
+== base run 2
+PERF {"forward":{"avgMs":718.5,"maxMs":1867,"dc":590,"tri":1575013},"lookdown":{"avgMs":386.9,"maxMs":698,"dc":242,"tri":615760},"aisle":{"avgMs":669,"maxMs":774,"dc":547,"tri":1499237},"outside":{"avgMs":415.4,"maxMs":480,"dc":614,"tri":1579688}}
+== db run 2
+PERF {"forward":{"avgMs":588.5,"maxMs":915,"dc":578,"tri":1130255},"lookdown":{"avgMs":324.3,"maxMs":429,"dc":236,"tri":377966},"aisle":{"avgMs":507.7,"maxMs":573,"dc":544,"tri":1107729},"outside":{"avgMs":333.2,"maxMs":413,"dc":592,"tri":1133592}}
+== b9 run 2
+PERF {"forward":{"avgMs":486,"maxMs":794,"dc":564,"tri":1155939},"lookdown":{"avgMs":258.8,"maxMs":299,"dc":228,"tri":320504},"aisle":{"avgMs":443.3,"maxMs":505,"dc":529,"tri":1132893},"outside":{"avgMs":311.8,"maxMs":449,"dc":597,"tri":1233842}}
+DONE
+
+gas-detail triangles in scene (deterministic): 0a0d675 256534 -> r19-gas 180146
+walk check (tools/r18walk.cjs): all aisle/counter/cooler/clerk/north-wall paths clear; only closed backroom door blocked (same as base).

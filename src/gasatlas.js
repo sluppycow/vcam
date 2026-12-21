@@ -187,7 +187,7 @@ export function tagCell(style, price) { return [price / 8, 1 - (style + 1) / 4, 
 
 // ---------- geometries (unit-sized, scaled per instance) ----------
 function bagGeo(low) {
-  const ys = low ? [0, 0.06, 0.2, 0.5, 0.8, 0.94, 1] : [0, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 1], nx = low ? 4 : 6;
+  const ys = low ? [0, 0.06, 0.3, 0.7, 0.94, 1] : [0, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 1], nx = low ? 3 : 6; // r19: LOW pillow bag 60 tris (was 96)
   const pos = [], uv = [], idx = [];
   const prof = (y) => { if (y <= 0.06 || y >= 0.94) return 0.1; const s = (y - 0.06) / 0.88; return 0.16 + 0.84 * Math.pow(Math.sin(Math.PI * s), 0.6); };
   for (const side of [1, -1]) {
@@ -201,15 +201,32 @@ function bagGeo(low) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function lathe(points, seg) { const g = new THREE.LatheGeometry(points.map((p) => new THREE.Vector2(p[0], p[1])), seg, Math.PI, Math.PI * 2); const P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i)); return g; }
-function bottleGeo(low) { return lathe(low ? [[0.44, 0.0], [0.5, 0.03], [0.5, 0.6], [0.42, 0.72], [0.2, 0.85], [0.2, 0.9], [0.21, 0.99], [0.001, 1.0]] : [[0.42, 0.0], [0.5, 0.03], [0.5, 0.6], [0.44, 0.7], [0.28, 0.79], [0.18, 0.85], [0.18, 0.9], [0.21, 0.9], [0.21, 0.99], [0.001, 1.0]], low ? 7 : 9); }
-function canGeo(low) { return lathe(low ? [[0.44, 0.0], [0.5, 0.03], [0.5, 0.93], [0.4, 0.985], [0.001, 0.985]] : [[0.42, 0.0], [0.5, 0.03], [0.5, 0.93], [0.42, 0.97], [0.4, 0.985], [0.34, 0.985], [0.001, 0.99]], low ? 8 : 10); }
+function bottleGeo(low) { return lathe(low ? [[0.44, 0.0], [0.5, 0.03], [0.5, 0.6], [0.42, 0.72], [0.2, 0.85], [0.2, 0.9], [0.21, 0.99], [0.001, 1.0]] : [[0.42, 0.0], [0.5, 0.03], [0.5, 0.6], [0.44, 0.7], [0.28, 0.79], [0.18, 0.85], [0.18, 0.9], [0.21, 0.9], [0.21, 0.99], [0.001, 1.0]], low ? 6 : 9); }
+function canGeo(low) { return lathe(low ? [[0.44, 0.0], [0.5, 0.03], [0.5, 0.93], [0.4, 0.985], [0.001, 0.985]] : [[0.42, 0.0], [0.5, 0.03], [0.5, 0.93], [0.42, 0.97], [0.4, 0.985], [0.34, 0.985], [0.001, 0.99]], low ? 6 : 10); }
 function boxGeo() { return new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); }
+
+// r19: apply the flashlight rolloff to another lit material (keeps any existing onBeforeCompile)
+export function applyFlashRolloff(m, tag = '') {
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => { if (prev) prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FLASH_ROLLOFF); };
+  m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|flashroll19' + tag;
+  m.needsUpdate = true; return m;
+}
+
+// r19: soft-knee rolloff of direct lighting (diffuse + specular) on shelf products
+export const FLASH_ROLLOFF = `{ vec3 dd = reflectedLight.directDiffuse; float md = max(dd.r, max(dd.g, dd.b)); const float dk = 0.36, dc = 0.72; reflectedLight.directDiffuse = dd * (md > dk ? (dk + (dc - dk) * (1.0 - exp(-(md - dk) / (dc - dk)))) / md : 1.0);
+ vec3 ds = reflectedLight.directSpecular; float ms = max(ds.r, max(ds.g, ds.b)); const float sk = 0.05; reflectedLight.directSpecular = ds * (ms > sk ? (sk + 0.08 * (1.0 - exp(-(ms - sk) / 0.08))) / ms : 1.0); }`;
 
 export function productMaterial(map, opts = {}) {
   const m = new THREE.MeshStandardMaterial({ map, roughness: opts.rough ?? 0.42, metalness: opts.metal ?? 0, envMapIntensity: opts.env ?? 0.35, color: opts.color ?? 0xffffff });
   if (opts.emissive) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = map; m.emissiveIntensity = opts.emissive; }
-  m.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv = uv * aCell.zw + aCell.xy;\n#endif\n#ifdef USE_EMISSIVEMAP\n vEmissiveMapUv = uv * aCell.zw + aCell.xy;\n#endif'); };
-  m.customProgramCacheKey = () => 'gasprod' + (opts.emissive ? 'e' : '');
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute vec4 aCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n vMapUv = uv * aCell.zw + aCell.xy;\n#endif\n#ifdef USE_EMISSIVEMAP\n vEmissiveMapUv = uv * aCell.zw + aCell.xy;\n#endif');
+    // r19: flashlight glare rolloff. Close-range flashlight (spot intensity 48) pushed the lit products past white,
+    // hiding the printed bags/labels. Direct light on packaging is rolled off with a soft knee; shelf/cooler lighting stays below the knee.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FLASH_ROLLOFF);
+  };
+  m.customProgramCacheKey = () => 'gasprod19' + (opts.emissive ? 'e' : '');
   return m;
 }
 
@@ -247,7 +264,7 @@ export function stockRun(st, R, o) {
     const pitch = w * (kind === 'bag' ? 0.93 : 1.015) + 0.002;
     if (R() >= skip) {
       for (let r = 0; r < rows; r++) {
-        if (r > 0 && R() < (o.fill ? 0.08 : (st.low ? 0.55 : 0.35))) continue;
+        if (r > 0 && R() < (o.fill ? 0.08 : (st.low ? 0.8 : 0.35))) continue; // r19: LOW keeps fewer hidden back-row items
         const dx = 0.015 + dp / 2 + r * (dp + 0.012); const px = edge - s * dx; const hh = h * (1 + r * 0.04);
         const jit = kind === 'bag' ? (R() - 0.5) * 0.18 : (R() - 0.5) * 0.3; const lean = kind === 'bag' ? -(0.04 + R() * 0.14) : 0; const side = kind === 'bag' ? (R() - 0.5) * 0.1 : 0;
         const tint = 0.86 + R() * 0.14; const zz = z + w / 2 + (R() - 0.5) * 0.006;

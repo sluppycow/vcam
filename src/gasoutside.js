@@ -74,7 +74,18 @@ export function buildOutside(ctx) {
   // parking lines in front of the store
   const ln = M.mat('line', std(0xd8d8cc, { rough: 0.8 })); for (let x = -9; x <= 9; x += 2.7) if (Math.abs(x) > 1.8 || true) M.box(ln, 0.1, 0.004, 3.0, x, 0.003, 8.4);
   M.box(yel, 18.5, 0.01, 0.12, 0, 0.006, 6.55);
-  const g2 = M.build(scene); return { tris: M.tris };
+  M.build(scene);
+  // r19: lit forecourt. The single canopy point light could not reach the asphalt (decay 1.6 over ~4.6 m), so the forecourt read as a black void.
+  // Baked light pools on the concrete under each of the six canopy fixtures (one merged additive mesh = 1 draw call), a soft spill in front of the
+  // lit storefront. No new lights.
+  const poolT = canvasTexture(128, 128, (g, w, h) => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const P = new Merger('outside_light');
+  const poolM = P.mat('pool', new THREE.MeshBasicMaterial({ map: poolT, color: 0xdde6f8, transparent: true, opacity: low ? 0.3 : 0.34, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  for (const x of [-5, 0, 5]) for (const z of [13.5, 18.5]) P.plane(poolM, 6.2, 5.6, x, 0.009, z, 0, -Math.PI / 2);
+  const spillM = P.mat('spill', new THREE.MeshBasicMaterial({ map: poolT, color: 0xe6ecf4, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  P.plane(spillM, 9, 5, 0, 0.009, 8.2, 0, -Math.PI / 2);
+  P.build(scene);
+  return { tris: M.tris + P.tris };
 }
 function basicBucket(M) { if (!M.mats.has('bucket')) M.mat('bucket', std(0x2a64c8, { rough: 0.5 })); return 'bucket'; }
 function basicIce(M) { if (!M.mats.has('icedoor')) M.mat('icedoor', new THREE.MeshStandardMaterial({ color: 0x8ab4d0, roughness: 0.1, metalness: 0.2, emissive: 0x2a5a8a, emissiveIntensity: 0.4 })); return 'icedoor'; }
