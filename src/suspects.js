@@ -401,7 +401,7 @@ export class Robber extends Person {
       if (B.spine_03 && B.neck_01) aimBone(B.spine_03, B.neck_01, V().set(0, 1, 0).addScaledVector(f, 0.04), 0.85);
       if (B.neck_01 && B.head) aimBone(B.neck_01, B.head, V().set(0, 1, 0).addScaledVector(f, 0.0), 0.9);
       if (B.pelvis) { const pel = B.pelvis; const wp = pel.getWorldPosition(V()); if (wp.y < 0.98) { wp.y += (0.98 - wp.y) * 0.9; pel.position.copy(pel.parent.worldToLocal(wp)); pel.updateWorldMatrix(false, true); } } }
-    { const hd = B.head.getWorldPosition(V()); const dv = hd.sub(cp).setY(0); const dist = dv.length(); if (dist > 1e-3) { this.root.position.addScaledVector(dv.normalize(), 0.45 - dist); this.root.updateMatrixWorld(true); } }
+    { const hd = B.head.getWorldPosition(V()); const dv = hd.sub(cp).setY(0); const dist = dv.length(); if (dist > 1e-3) { this.root.position.addScaledVector(dv.normalize(), 0.45 + 0.11 * Math.min(1, Math.min(1.5, S.mashVis || 0) / 1.2) - dist); this.root.updateMatrixWorld(true); } }
     // r20 grab life: heavy strained breathing heaves the chest and shoulders; tense head/neck micro-movement
     const brA = Math.sin(t * 3.6) * 0.7 + Math.sin(t * 7.2 + 1.3) * 0.3; // fast, uneven breath under exertion
     { const s3 = B.spine_03, nk = B.neck_01; if (s3) { const wp = s3.getWorldPosition(new THREE.Vector3()); wp.y += 0.012 * brA; wp.addScaledVector(f, 0.008 * brA); s3.position.copy(s3.parent.worldToLocal(wp)); s3.updateWorldMatrix(false, true); }
@@ -417,7 +417,7 @@ export class Robber extends Person {
     { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
       const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
       const jit = 0.004 * (1 + ms0);
-      const fd = 0.33 - push + Math.sin(t * 23) * jit; const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
+      const fd = 0.33 - push + 0.06 * fight + Math.sin(t * 23) * jit; /* r20b: mashing drives the knife fist back toward him */ const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
       const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * 0.10 + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (-0.09) + wob + Math.cos(t * 19) * jit);
       if (this.gPalmOff) handT.sub(this.gPalmOff); // the target is for the middle of the fist, not the wrist bone
       const rr = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -484,7 +484,7 @@ export class Robber extends Person {
       const want = dq.multiply(hq); const pq = B.head.parent.getWorldQuaternion(new THREE.Quaternion());
       B.head.quaternion.copy(pq.invert().multiply(want)); B.head.updateWorldMatrix(false, true); }
     { // r20: tense head micro-movement on top of the look-at (small bob with the breath, tilt, jerk when pushed)
-      const jk = this._gJerk || 0; B.head.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.03 * Math.sin(t * 3.6 + 0.8) + jk, 0.025 * Math.sin(t * 1.7), 0.022 * Math.sin(t * 2.3 + 0.4) + jk * 0.5))); B.head.updateWorldMatrix(false, true); }
+      const jk = this._gJerk || 0; B.head.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.16 * fight + 0.03 * Math.sin(t * 3.6 + 0.8) + jk, 0.025 * Math.sin(t * 1.7), 0.022 * Math.sin(t * 2.3 + 0.4) + jk * 0.5))); B.head.updateWorldMatrix(false, true); }
   }
   yelled(P) {
     if (this.dead || this.surrendered) return; const d = this.pos.distanceTo(P.pos); if (d > 16) return; const seen = this.canSeePlayer(); if (!seen && d > 7) return;
