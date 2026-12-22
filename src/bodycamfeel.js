@@ -20,12 +20,12 @@ export const INSPECTS = {
         const peek = pulse(k, 0.50, 0.24);
         const settle = Math.sin(k * Math.PI * 2) * 0.008 * e;
         return {
-          x: (-0.052 - peek * 0.012) * e,
-          y: (0.044 + peek * 0.010) * e,
-          z: (0.038 + peek * 0.012) * e,
-          rx: (0.15 + peek * 0.08) * e,
-          ry: (-0.42 - peek * 0.14) * e,
-          rz: (0.76 + peek * 0.16 + settle) * e,
+          x: (-0.0416 - peek * 0.0096) * e,
+          y: (0.0352 + peek * 0.008) * e,
+          z: (0.0304 + peek * 0.0096) * e,
+          rx: (0.12 + peek * 0.064) * e,
+          ry: (-0.336 - peek * 0.112) * e,
+          rz: (0.608 + peek * 0.128 + settle) * e,
         };
       },
     },
@@ -37,12 +37,12 @@ export const INSPECTS = {
         const tap = pulse(k, 0.53, 0.09);
         const bounce = -pulse(k, 0.61, 0.07) * 0.35;
         return {
-          x: (0.052 + tap * 0.006) * e,
-          y: (0.028 + (tap + bounce) * 0.018) * e,
-          z: (0.052 - tap * 0.008) * e,
-          rx: (0.44 + (tap + bounce) * 0.09) * e,
-          ry: (0.36 + tap * 0.04) * e,
-          rz: (-0.50 - tap * 0.06) * e,
+          x: (0.0286 + tap * 0.0033) * e,
+          y: (0.0154 + (tap + bounce) * 0.0099) * e,
+          z: (0.0286 - tap * 0.0044) * e,
+          rx: (0.242 + (tap + bounce) * 0.0495) * e,
+          ry: (0.198 + tap * 0.022) * e,
+          rz: (-0.275 - tap * 0.033) * e,
         };
       },
     },
@@ -53,12 +53,12 @@ export const INSPECTS = {
         const e = env(k, 0.16, 0.83);
         const sw = ss(0.24, 0.74, k) * 2 - 1; // -1 -> +1 sweep across optic, top rail & handguard
         return {
-          x: (-0.032 + sw * 0.028) * e,
-          y: (0.028 - Math.abs(sw) * 0.008) * e,
-          z: (-0.012 + (1 - Math.abs(sw)) * 0.010) * e, // keep buttstock well clear of lens
-          rx: (0.10 - Math.abs(sw) * 0.04) * e,
-          ry: (-0.18 - sw * 0.28) * e,
-          rz: (0.18 - sw * 0.48) * e,
+          x: (-0.0144 + sw * 0.0126) * e,
+          y: (0.0126 - Math.abs(sw) * 0.0036) * e,
+          z: (-0.0054 + (1 - Math.abs(sw)) * 0.0045) * e, // keep buttstock well clear of lens
+          rx: (0.045 - Math.abs(sw) * 0.018) * e,
+          ry: (-0.081 - sw * 0.126) * e,
+          rz: (0.081 - sw * 0.216) * e,
         };
       },
     },
@@ -71,12 +71,12 @@ export const INSPECTS = {
         const e = env(k, 0.19, 0.80);
         const hold = pulse(k, 0.50, 0.25);
         return {
-          x: (0.048 + hold * 0.008) * e,
-          y: (0.042 + hold * 0.008) * e,
-          z: (0.044 + hold * 0.008) * e,
-          rx: (0.26 + hold * 0.08) * e,
-          ry: (0.36 + hold * 0.08) * e,
-          rz: (-0.88 - hold * 0.14) * e,
+          x: (0.0384 + hold * 0.0064) * e,
+          y: (0.0336 + hold * 0.0064) * e,
+          z: (0.0352 + hold * 0.0064) * e,
+          rx: (0.208 + hold * 0.064) * e,
+          ry: (0.288 + hold * 0.064) * e,
+          rz: (-0.704 - hold * 0.112) * e,
         };
       },
     },
@@ -87,12 +87,12 @@ export const INSPECTS = {
         const e = env(k, 0.18, 0.80);
         const tug = pulse(k, 0.52, 0.14);
         return {
-          x: (-0.044 - tug * 0.006) * e,
-          y: (0.036 + tug * 0.006) * e,
-          z: (0.042 + tug * 0.014) * e,
-          rx: (0.14 + tug * 0.06) * e,
-          ry: (-0.40 - tug * 0.06) * e,
-          rz: (0.42 + tug * 0.08) * e,
+          x: (-0.0198 - tug * 0.0027) * e,
+          y: (0.0162 + tug * 0.0027) * e,
+          z: (0.0189 + tug * 0.0063) * e - 0.075 * e,
+          rx: (0.063 + tug * 0.027) * e,
+          ry: (-0.18 - tug * 0.027) * e,
+          rz: (0.189 + tug * 0.036) * e,
           pump: tug * 0.018, // subtle 1.8 cm tension check on forend without ejecting
         };
       },
@@ -104,12 +104,12 @@ export const INSPECTS = {
         const e = env(k, 0.17, 0.82);
         const sw = ss(0.24, 0.74, k) * 2 - 1;
         return {
-          x: (-0.018 + sw * 0.030) * e,
-          y: (0.032 - Math.abs(sw) * 0.008) * e,
-          z: (-0.010 + (1 - Math.abs(sw)) * 0.012) * e,
-          rx: (0.08 - Math.abs(sw) * 0.04) * e,
-          ry: (-0.14 - sw * 0.30) * e,
-          rz: (0.12 - sw * 0.44) * e,
+          x: (-0.0081 + sw * 0.0135) * e,
+          y: (0.0144 - Math.abs(sw) * 0.0036) * e,
+          z: (-0.0045 + (1 - Math.abs(sw)) * 0.0054) * e - 0.075 * e,
+          rx: (0.036 - Math.abs(sw) * 0.018) * e,
+          ry: (-0.063 - sw * 0.135) * e,
+          rz: (0.054 - sw * 0.198) * e,
         };
       },
     },
@@ -373,6 +373,10 @@ export class BodycamFeel {
       this.sp[k] = clamp(this.sp[k] + this.sv[k] * dt, -lim[k], lim[k]);
     }
 
+    // r23 v2: remember the gun orientation BEFORE the inspect offset so the elbow poles can stay in body space
+    // (the poles are authored in gun space; a big inspect roll would otherwise swing the elbows up into frame / across the lens).
+    this.preInspQ = gr.quaternion.clone();
+    this.inspAmt = Math.min(1, Math.hypot(co.rx, co.ry, co.rz) / 0.25 + Math.hypot(co.x, co.y, co.z) / 0.03);
     // ---- 4. Apply combined BODYCAM sway + inspect pose to weapon group BEFORE IK arm solve ----
     gr.position.x += this.sp.x + co.x;
     gr.position.y += this.sp.y + co.y;
