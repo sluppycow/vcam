@@ -230,6 +230,8 @@ export class FPViewArms {
     const WP = (b) => b.getWorldPosition(new THREE.Vector3());
     for (const s of ['R', 'L']) { const H = Hd[s]; if (!H) continue; const h = B['hand' + s], ua = B['upper_arm' + s], fa = B['forearm' + s], end = this.E[s]; if (!h || !ua || !fa || !end) continue;
       const wrist = wristFor(h, H.palm, H.f, H.t);
+      /* r23: wristFor subtracts the palm offset measured at scale 1; at the guard scale (0.47) that pushed the wrist ~6 cm past the target, dropping both hands to the bottom edge */
+      if (Hd.s) wrist.sub(H.palm).multiplyScalar(o.scale.x / (this._g0.scale.x || 1)).add(H.palm);
       twoBoneIK(ua, fa, end, wrist, H.pole); end.updateMatrixWorld(true);
       h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(WP(end))); h.updateMatrixWorld(true);
       orientHand(h, H.f, H.t); curl(B, s, H.curl); h.updateMatrixWorld(true); }
