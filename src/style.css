@@ -95,3 +95,6 @@ body.struggling #wpn{opacity:0}
 /* knife grab: only the MASH button and the prompt stay on screen */
 body.struggling #cross{display:none}
 body.touch.struggling #touch > *:not(#bMash){display:none!important}
+
+/* r23 camboot: bodycam HUD hidden while the bodycam is still off (intro cutscene + power-on shot) */
+body.camoff #cam{visibility:hidden}

@@ -45,12 +45,12 @@ const camera = new THREE.PerspectiveCamera(86, innerWidth / innerHeight, 0.05, 1
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
 G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10); G.vmCam = vmCam; G.vmScene.environment = scene.environment;
 const vmAmb = new THREE.AmbientLight(0xffffff, 0.15); G.vmScene.add(vmAmb); const vmFill = new THREE.DirectionalLight(0xdfe6ff, 0.55); vmFill.position.set(-0.4, 0.3, -1); G.vmScene.add(vmFill); const vmRim = new THREE.DirectionalLight(0xffffff, 0.45); vmRim.position.set(0.8, 0.6, 0.6); G.vmScene.add(vmRim); const vmKey = new THREE.DirectionalLight(0xfff4e8, 0.6); vmKey.position.set(0.3, 1, 0.6); G.vmScene.add(vmKey); const vmBeam = new THREE.PointLight(0xfff0e0, 0.6, 1.5, 2); vmBeam.position.set(0.1, 0.05, -0.5); G.vmScene.add(vmBeam);
-const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 }, uClean: { value: 0 } },
+const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 }, uClean: { value: 0 }, uBypass: { value: 0 }, uBoot: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: [
-    'uniform sampler2D tDiffuse; uniform float uTime,uStatic,uGrain,uClean; uniform vec2 uRes; varying vec2 vUv;',
+    'uniform sampler2D tDiffuse; uniform float uTime,uStatic,uGrain,uClean,uBypass,uBoot; uniform vec2 uRes; varying vec2 vUv;',
     'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }',
-    'void main(){ vec2 c=vUv-0.5; c.x*=uRes.x/uRes.y; float r2=dot(c,c); c.x/=uRes.x/uRes.y;',
+    'void main(){ if(uBypass>0.5){ gl_FragColor=texture2D(tDiffuse,vUv); return; } vec2 c=vUv-0.5; c.x*=uRes.x/uRes.y; float r2=dot(c,c); c.x/=uRes.x/uRes.y;',
     ' float k=0.085; vec2 uv=0.5+c*(1.0+k*r2)/(1.0+k*0.32);',
     ' float line=step(0.985,h(vec2(floor(uv.y*90.0),floor(uTime*24.0))))*uStatic; uv.x+=line*0.02*(h(vec2(uTime))-0.5);',
     ' float ca=0.0025*r2*4.0+uStatic*0.004; vec3 col; col.r=texture2D(tDiffuse,uv+c*ca).r; col.g=texture2D(tDiffuse,uv).g; col.b=texture2D(tDiffuse,uv-c*ca).b;',
@@ -59,11 +59,14 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
     ' col*=1.0-0.035*(1.0-uClean)*sin(vUv.y*uRes.y*1.6);',
     ' col*=1.0-smoothstep(0.18,0.62,r2*1.6)*0.62;',
     ' if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);',
+    ' if(uBoot>0.0){ float bn=h(floor(vUv*uRes/vec2(3.0,2.0))+floor(uTime*60.0)); float scan=0.85+0.15*sin(vUv.y*uRes.y*1.2+uTime*40.0); float wipe=smoothstep(0.10,0.55,uBoot); col=mix(vec3(bn*0.75*scan),col,wipe); col*=smoothstep(0.0,0.10,uBoot); col=mix(col,vec3(1.0),0.55*smoothstep(0.25,0.5,uBoot)*(1.0-smoothstep(0.5,0.85,uBoot))); }',
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
 const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
 const bwLook = installBWLook(composer, renderer); G.bwLook = bwLook;
 const urlLook = (location.search.match(/[?&]look=(bw|color)/) || [])[1]; if (urlLook) G.settings.look = urlLook;
-const applyLook = () => { const on = G.settings.look !== 'color'; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; }; applyLook();
+// r23 camboot: the bodycam is off until the operator switches it on after hopping out of the BearCat, so the intro + power-on shot render clean colour
+const camOff = () => !!G.intro || !!G.camBootPending;
+const applyLook = () => { const off = camOff(); const on = G.settings.look !== 'color' && !off; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; bc.uniforms.uBypass.value = off ? 1 : 0; document.body.classList.toggle('camoff', off); }; applyLook(); G.applyLook = applyLook;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); bwLook.resize(); }
 addEventListener('resize', resize); resize();
 
@@ -453,7 +456,7 @@ function start() {
   buildMap(Q); spawnPeople();
   P = new Player(1.8, 13.5, 0.05); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
   W = new Arsenal(LO); G.arsenal = W; G.fpbody = new FPBody(LO); G.brim = helmetBrim(G.vmScene, COLORS[LO.helmet][1]);
-  const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); it.onDone = () => { IN.mash = 0; }; }
+  const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); G.camBootPending = true; applyLook(); it.onDone = () => { IN.mash = 0; G.camBootPending = false; G.bootFx = 0.0001; applyLook(); }; }
   for (const [n, p, v] of G.soundSpots) AU.loop(n, p, v); for (const [p, f, v] of G.humSpots) AU.hum(p, f, v); AU.ambience();
   G.playing = true; lock(); sessionStorage.removeItem('vcam.next');
   if (noIntro) setTimeout(() => { AU.play('mc_squelch', { vol: 0.5, offset: 0, dur: 0.5 }); const l = 'Dispatch to SF-Unit 04: 2-11 in progress, Quik Stop, 4th and Delmar. Multiple armed suspects inside, clerk possibly held. You are first on scene. Use caution.'; UI.sub('DISPATCH: "' + l + '"', 9); AU.speak(l, { rate: 1.12, pitch: 0.85 }); const st = AU.loop('mc_static', null, 0.05); setTimeout(() => { if (st) st.gain.value = 0; AU.play('radio_end', { vol: 0.4 }); }, 9000); }, 900);
@@ -611,6 +614,7 @@ function frame(now) {
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
   if (started) updateWorldLife(dt);
+  if (G.bootFx) { G.bootFx += dt; if (G.bootFx > 0.32) G.bootFx = 0; } bc.uniforms.uBoot.value = G.bootFx ? Math.min(1, G.bootFx / 0.32) : 0;
   bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); composer.render();
 }
 requestAnimationFrame(frame);
