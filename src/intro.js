@@ -149,32 +149,35 @@ export class Intro {
   }
   // ---------- r23 camboot: bodycam power-on shot ----------
   buildOperator() {
-    const { o, B, anims } = cloneRig(); tintRig(o, 0x171816, 0x232523, { shadow: false }); dressCrew(o, SKIN[0]);
-    o.position.set(OP[0], 0, OP[1]); o.rotation.y = OP_YAW; G.scene.add(o);
-    const idle = anims.find((c) => c.name === 'Idle_Loop'); const mx = new THREE.AnimationMixer(o); if (idle) mx.clipAction(idle).play(); mx.update(0.3); o.updateMatrixWorld(true);
-    const bala = null; o.traverse((q) => { if (q.isMesh) q.material = new THREE.MeshStandardMaterial({ vertexColors: !!q.geometry.attributes.color, color: q.geometry.attributes.color ? 0xffffff : 0x1d1e1d, roughness: 0.92, metalness: 0 }); });
-    const carrier = buildCarrier(0x17181a, {}); G.scene.add(carrier);
-    const fit = (name, w, col, bone, off) => { const s = A.models[name]; if (!s || !bone) return null; const c = s.scene.clone(true); c.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(c); wr.scale.setScalar(w / sz.x); bone.add(wr); wr.position.copy(bone.worldToLocal(bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(...off)))); return wr; };
-    // chest bodycam: Axon-Body-style rounded black unit on the centre of the carrier, big round centre button, status LED on top
-    const cam = new THREE.Group(); cam.name = 'chest_bodycam'; cam.scale.setScalar(1.25);
+    // r23 camboot v2: the real customizable operator from Customize (helmet, knit balaclava, combat shirt, MOLLE carrier, leg holster, tactical gloves),
+    // coloured from the player's current Customize loadout. Built in src/main.js (buildPlayerOperator) and handed over on G.
+    const OPW = G.buildPlayerOperator(); const o = OPW.rig, B = OPW.B, mx = OPW.mixer, carrier = OPW.carrier;
+    o.position.set(OP[0], 0, OP[1]); o.rotation.y = OP_YAW; G.scene.add(o); mx.update(0.3); o.updateMatrixWorld(true);
+    // chest bodycam: Axon-Body-style rounded black unit clipped on the admin pouch at the upper centre of the carrier, big round centre button, status LED on top
+    const cam = new THREE.Group(); cam.name = 'chest_bodycam';
     const blk = new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.45, metalness: 0.2 }), dk = new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.088, 0.026), blk); cam.add(body);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.003), dk); face.position.z = 0.0135; cam.add(face);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0165, 0.0022, 8, 28), new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.4, metalness: 0.5 })); ring.position.set(0, -0.004, 0.0155); cam.add(ring);
-    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.004, 28), new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.35 })); btn.rotation.x = Math.PI / 2; btn.position.set(0, -0.004, 0.016); cam.add(btn);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 18), new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.08, metalness: 0.6 })); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.029, 0.016); cam.add(lens);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.084, 0.026), blk); cam.add(body);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.076, 0.003), dk); face.position.z = 0.0135; cam.add(face);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0022, 8, 28), new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.4, metalness: 0.5 })); ring.position.set(0, -0.004, 0.0155); cam.add(ring);
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.004, 28), new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.35 })); btn.rotation.x = Math.PI / 2; btn.position.set(0, -0.004, 0.016); cam.add(btn);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 18), new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.08, metalness: 0.6 })); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.028, 0.016); cam.add(lens);
     const ledM = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0x000000, roughness: 0.3, toneMapped: false });
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.007, 0.006), ledM); led.position.set(0, 0.0455, 0.006); cam.add(led); ledM.side = THREE.DoubleSide;
-    const ledF = new THREE.Mesh(new THREE.CircleGeometry(0.0026, 12), ledM); ledF.position.set(0.017, 0.031, 0.0155); cam.add(ledF);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.006, 0.006), ledM); led.position.set(0, 0.0435, 0.006); cam.add(led);
+    const ledF = new THREE.Mesh(new THREE.CircleGeometry(0.0026, 12), ledM); ledF.position.set(0.016, 0.03, 0.0155); cam.add(ledF);
     const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.012), dk); clip.position.z = -0.018; cam.add(clip);
-    const cy = 0.072, FZ = 0.157, TF = Math.tan(-0.17); cam.position.set(0, cy, FZ + 0.05 + (cy - 0.02) * TF); cam.rotation.x = -0.17; const flip = new THREE.Group(); flip.rotation.y = Math.PI; flip.add(cam); flip.position.copy(cam.position); flip.position.z = -(FZ + 0.045 + (cy - 0.02) * TF); cam.position.set(0, 0, 0); cam.rotation.x = 0.17; carrier.add(flip); /* carrier local -Z is the chest front */
-    const key = new THREE.SpotLight(0xe8eeff, 22, 7, 0.62, 0.6, 1.3); key.position.set(OP[0] + 0.9, 2.9, OP[1] - 2.2); key.target.position.set(OP[0], 1.25, OP[1]); G.scene.add(key); G.scene.add(key.target);
-    const rim = new THREE.PointLight(0xbfd4ff, 2.5, 4, 1.4); rim.position.set(OP[0] - 1.1, 2.1, OP[1] + 1.0); G.scene.add(rim);
-    this.op = { o, B, mx, bala, carrier, cam, ledM, helmet: null, key, rim };
+    // Customize carrier: front surface at z = 0.131 + k + (y - 0.02) * tan(-0.12); admin pouch front ~ +0.05, so the cam back sits just proud of it
+    const cy = 0.104, FR = Math.tan(-0.12), front = 0.131 + 0.054 + (cy - 0.02) * FR;
+    // bone-parented carrier: its local +Z is the chest front (the old scene-level carrier was turned 180 deg)
+    cam.position.set(0.0, cy, front + 0.0135); cam.rotation.x = -0.12; carrier.add(cam);
+    // natural tactical lighting: a soft neutral key from the front three-quarter, cool rim, low fill - keeps the Customize colours dark and true (not washed grey)
+    const key = new THREE.SpotLight(0xfff1e0, 9, 7, 0.7, 0.7, 1.4); key.position.set(OP[0] + 0.9, 2.7, OP[1] - 2.0); key.target.position.set(OP[0], 1.35, OP[1]); G.scene.add(key); G.scene.add(key.target);
+    const rim = new THREE.PointLight(0xbfd4ff, 1.4, 4, 1.6); rim.position.set(OP[0] - 1.1, 2.1, OP[1] + 1.0); G.scene.add(rim);
+    const fillL = new THREE.PointLight(0xffe8d2, 1.2, 4, 1.6); fillL.position.set(OP[0] - 0.9, 1.5, OP[1] - 1.6); G.scene.add(fillL);
+    this.op = { o, B, mx, bala: OPW.bala, carrier, cam, ledM, helmet: OPW.helmet, key, rim, fillL, OPW };
     measureHand(B, 'R'); measureHand(B, 'L');
   }
   placeGear() {
-    const P = this.op; if (!P) return; const sp = P.B.spine003.getWorldPosition(new THREE.Vector3()); P.carrier.position.copy(sp); P.carrier.rotation.set(0, OP_YAW + Math.PI, 0); P.carrier.updateMatrixWorld(true);
+    const P = this.op; if (!P) return; if (G.paintPlayerOperator) G.paintPlayerOperator(P.OPW); /* live: follows the player's Customize colours */
   }
   startBoot() {
     this.boot = true; this.beeped = false; this.clicked = false;
@@ -210,12 +213,12 @@ export class Intro {
     const chestR = B.upper_armR.parent ? B.upper_armR.getWorldPosition(new THREE.Vector3()) : C.clone();
     const side = Math.sign(chestR.clone().sub(C).dot(right)) || 1;
     const rest = C.clone().addScaledVector(right, 0.3 * side).add(new THREE.Vector3(0, -0.42, 0)).addScaledVector(fwd, 0.12);
-    const tgtBtn = C.clone().addScaledVector(fwd, 0.13 - 0.02 * press).add(new THREE.Vector3(0, 0.03, 0)).addScaledVector(right, 0.085 * side); /* wrist below-front of the button: the extended index fingertip reaches up onto it */
+    const tgtBtn = C.clone().addScaledVector(fwd, 0.06 - 0.01 * press).add(new THREE.Vector3(0, -0.085, 0)).addScaledVector(right, 0.06 * side); /* r23 camboot v2: wrist below the bodycam, extended index fingertip reaches up onto the centre button so the unit + LED stay visible */
     const tgt = rest.lerp(tgtBtn, reach); tgt.y += Math.sin(reach * Math.PI) * 0.05;
     const pole = chestR.clone().addScaledVector(right, 0.35 * side).add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(fwd, 0.35);
     twoBoneIK(B.upper_armR, B.forearmR, B.handR, tgt, pole);
-{ const P0 = fwd.clone().negate().addScaledVector(right, 0.45 * side).normalize(); const P1 = new THREE.Vector3(0, 1, 0).addScaledVector(fwd, -0.5).normalize(); const fd = P0.clone(); orientHand(B.handR, fd, right.clone().multiplyScalar(side)); }
-    const c = 0.3 + 0.95 * reach; curl(B, 'R', { index: 0.12 + 0.55 * (1 - reach), middle: c, ring: c + 0.1, pinky: c + 0.15, thumb: 0.35 });
+    { const fd = new THREE.Vector3(0, 1, 0).addScaledVector(fwd, -0.45).addScaledVector(right, -0.15 * side).normalize(); const td = fwd.clone().negate().addScaledVector(right, -0.2 * side).normalize(); /* palm faces the chest */ orientHand(B.handR, fd, td); } /* fingers point up at the button, back of the glove toward the camera */
+    const c = 0.35 + 1.0 * reach; curl(B, 'R', { index: [0.05, 0.08 + 0.5 * (1 - reach), 0.05], middle: c, ring: c + 0.1, pinky: c + 0.15, thumb: 0.3 });
     P.o.updateMatrixWorld(true); this.placeGear();
     // LED: off -> on press: red blink, then solid/green recording blink
     const on = u >= 0.97; if (on && !this.beeped) { this.beeped = true; this.beep(); }
@@ -225,14 +228,15 @@ export class Intro {
     // camera: swing from the hop-out eye view round to a chest-height three-quarter front shot, push in
     const eye = g.localToWorld(new THREE.Vector3(3.8, 1.62, 0.9));
     const k = ss(0, 0.45, u), push = ss(0.3, 1.7, u);
-    const shot = C.clone().addScaledVector(fwd, 0.95 - 0.1 * push).addScaledVector(right, 0.5 * side).add(new THREE.Vector3(0, 0.12 - 0.04 * push, 0));
+    // r23 camboot v2: closer medium close-up (head, shoulders, chest) three-quarter view
+    const shot = C.clone().addScaledVector(fwd, 0.66 - 0.06 * push).addScaledVector(right, 0.36 * side).add(new THREE.Vector3(0, 0.12 - 0.04 * push, 0));
     cam.position.copy(eye).lerp(shot, k);
-    const lookAt = eye.clone().addScaledVector(new THREE.Vector3(Math.sin(0.12), 0, Math.cos(0.12)).negate(), 3).lerp(C.clone().add(new THREE.Vector3(0, 0.0 - 0.02 * push, 0)), k);
+    const lookAt = eye.clone().addScaledVector(new THREE.Vector3(Math.sin(0.12), 0, Math.cos(0.12)).negate(), 3).lerp(C.clone().add(new THREE.Vector3(0, 0.1 - 0.02 * push, 0)), k);
     cam.up.set(0, 1, 0); cam.lookAt(lookAt); cam.rotation.z += Math.sin(u * 1.7) * 0.006;
   }
   clearBoot() {
     document.body.classList.remove('camboot');
-    if (this.op) { const P = this.op; G.scene.remove(P.o); G.scene.remove(P.carrier); if (P.key) { G.scene.remove(P.key); G.scene.remove(P.key.target); } if (P.rim) G.scene.remove(P.rim); this.op = null; }
+    if (this.op) { const P = this.op; G.scene.remove(P.o); if (P.fillL) G.scene.remove(P.fillL); if (P.key) { G.scene.remove(P.key); G.scene.remove(P.key.target); } if (P.rim) G.scene.remove(P.rim); this.op = null; }
   }
   finish() { this.done = true; this.clearBoot(); if (this.hemi) { this.hemi.intensity = this.hemi0.i; this.hemi.groundColor.copy(this.hemi0.g); this.hemi.color.copy(this.hemi0.s); } G.intro = null; this.truck.position.set(END_X, 0, Z); for (const d of this.doors) d.piv.rotation.y = d.s * 1.9; this.strobe.intensity = 0; this.dome.intensity = 0.8; for (const l of this.leds) l.intensity = 1.8; this.fill.intensity = 1.2; this.stopAudio(true); if (this.siren && AU.ctx) this.siren.gain.setTargetAtTime(0.0001, AU.ctx.currentTime, 0.05);
     if (this.roofLight) { const rl = this.roofLight; rl.onBeforeRender = () => { const f = flashPattern(performance.now() / 1000); rl.color.setHex(f[0] >= f[1] ? 0xff1020 : 0x1840ff); rl.intensity = 26 * Math.max(f[0], f[1]); }; }

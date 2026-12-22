@@ -341,6 +341,36 @@ function paintPreview() { if (!pv) return; const tint = (o, c, rough) => o && o.
       pv.rig.add(h); h.position.set(-0.215, 0.83, -0.005); pv.rig.updateMatrixWorld(true); th.attach(h); pv.holster = h; } }
   if (pv.carrier && pv.carrier.userData.paint && pv.carK !== LO.armor) { pv.carK = LO.armor; pv.carrier.userData.paint(COLORS[LO.armor][1]); } tint(pv.back, COLORS[LO.armor][1], 0.9); tint(pv.helmet, COLORS[LO.helmet][1], 0.5);
   const bOn = LO.bala !== 'off'; BALA.on.value = bOn ? 1 : 0; if (pv.bala) pv.bala.visible = bOn; pv.rig.traverse((m) => { if (m.isSkinnedMesh && /^(Hair|Brows)$/.test(m.name)) m.visible = !bOn; }); /* buzz cut + brows sit under the knit */ }
+// r23 camboot v2: the bodycam power-on shot shows the real customizable operator (the same rig, uniform, gloves, helmet, knit balaclava, chin strap,
+// MOLLE plate carrier, pockets, knee pads and leg holster as the Customize preview), coloured from the player's current Customize loadout (LO).
+function buildPlayerOperator() {
+  const { o: rig, B, anims } = cloneRig(); rig.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
+  const mixer = new THREE.AnimationMixer(rig); const clip = anims.find((c) => c.name === 'Idle_Loop'); if (clip) mixer.clipAction(clip).play();
+  rig.updateMatrixWorld(true); measureHand(B, 'L'); measureHand(B, 'R'); prepFingers(B, 'L'); prepFingers(B, 'R'); B.handL.scale.setScalar(0.88); B.handR.scale.setScalar(0.88);
+  const gear = (name, bone, sc, pos) => { const g = A.models[name]; if (!g || !bone) return null; const o = g.scene.clone(true); o.updateMatrixWorld(true);
+    o.traverse((m) => { if (!m.isMesh) return; m.material = m.material.clone(); m.frustumCulled = false; });
+    const w = new THREE.Group(); w.add(o); w.scale.setScalar(sc); w.position.set(...pos); bone.add(w); return w; };
+  const helmet = gear('gear_helmet', B.head, 0.152, [0, 0.1404, -0.008]);
+  if (helmet) { helmet.scale.y = 0.152 * 0.8; B.head.updateMatrixWorld(true); const hv = new THREE.Vector3(); helmet.traverse((m) => { if (!m.isMesh) return; const ge = m.geometry, p = ge.attributes.position, ix = ge.index; if (!ix) return; const hy = (i) => B.head.worldToLocal(hv.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)).y; const keep = []; for (let t3 = 0; t3 < ix.count; t3 += 3) { const a = ix.getX(t3), b2 = ix.getX(t3 + 1), c3 = ix.getX(t3 + 2); if (Math.max(hy(a), hy(b2), hy(c3)) < 0.097) continue; keep.push(a, b2, c3); } ge.setIndex(keep); }); }
+  const carrier = buildCarrier(COLORS[LO.armor] ? COLORS[LO.armor][1] : 0x1b1c1e); B.spine003.add(carrier); carrier.scale.set(1.06, 1, 1);
+  { rig.updateMatrixWorld(true); const qb = new THREE.Quaternion(), qr = new THREE.Quaternion(); B.spine003.getWorldQuaternion(qb); rig.getWorldQuaternion(qr); carrier.quaternion.copy(qb.premultiply(qr.invert()).invert()); }
+  mixer.update(0); rig.updateMatrixWorld(true); kneePads(rig, B); uniformDetail(rig, B); const bala = buildBalaclava(rig, B); chinStrap(rig, B, helmet, bala);
+  // pockets/shoulder pockets get their own material instances so the intro operator never repaints the Customize preview's shared PVM
+  const mats = {}; rig.traverse((m) => { if (m.isMesh && !m.isSkinnedMesh) for (const k in PVM) if (m.material === PVM[k]) { mats[k] = mats[k] || PVM[k].clone(); m.material = mats[k]; } });
+  // leg holster with the chosen sidearm on the right thigh (as in Customize)
+  let holster = null; { const p = previewGun(LO.side); const th = B.thighR; if (p && th) { const h = new THREE.Group(); buildHolster(h, LO.side); p.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))); h.add(p); rig.add(h); h.position.set(-0.215, 0.83, -0.005); rig.updateMatrixWorld(true); th.attach(h); holster = h; } }
+  const op = { rig, B, mixer, carrier, helmet, bala, holster, mats, key: '' };
+  paintPlayerOperator(op); return op;
+}
+function paintPlayerOperator(op) {
+  const k = [LO.armor, LO.gloves, LO.helmet, LO.uniform, LO.bala].join('|'); if (op.key === k) return; op.key = k;
+  const tint = (o, c, rough) => o && o.traverse((m) => { if (m.isMesh) { m.material.color.setHex(c); if (rough) m.material.roughness = rough; } });
+  const U = UNIFORMS[LO.uniform] || UNIFORMS.ranger; uniformRig(op.rig, GLOVES[LO.gloves] ?? GLOVES.black, U);
+  for (const m of ['pants', 'pantsFlap']) if (op.mats[m]) op.mats[m].color.setHex(U[3]).multiplyScalar(0.9); for (const m of ['sleeve', 'sleeveFlap', 'velcro']) if (op.mats[m]) op.mats[m].color.setHex(U[2]);
+  if (op.carrier.userData.paint) op.carrier.userData.paint(COLORS[LO.armor] ? COLORS[LO.armor][1] : 0x1b1c1e); tint(op.helmet, COLORS[LO.helmet] ? COLORS[LO.helmet][1] : 0x1b1c1e, 0.5);
+  const bOn = LO.bala !== 'off'; if (op.bala) op.bala.visible = bOn; op.rig.traverse((m) => { if (m.isSkinnedMesh && /^(Hair|Brows)$/.test(m.name)) m.visible = !bOn; });
+}
+G.buildPlayerOperator = buildPlayerOperator; G.paintPlayerOperator = paintPlayerOperator; G.loadout = LO;
 const _pv = { v: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion() };
 // GRIPS were authored on the first-person arms asset (fp_arms), whose hand bones are rolled differently from the body rig's.
 // Re-express each authored hand in anatomical terms (finger direction, palm normal, palm centre in the gun frame) and rebuild
