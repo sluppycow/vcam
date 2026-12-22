@@ -20,12 +20,13 @@ import { IN, UI, initInput, pollKeys, lock, isTouch } from './ui.js';
 import { cloneRig, tintRig, measureHand, twoBoneIK, bonesOf } from './fparms.js';
 import { buildBalaclava, BALA, BALA_GLSL, BALA_FRAG } from './balaclava.js';
 import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips.js';
+import { installBWLook } from './bwpass.js';
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
 const _rand = Math.random; Math.random = (() => { let s = seed >>> 0; return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
 // ---------- settings / loadout ----------
-const DEF_S = { sway: true, quality: 'low', sens: 1, vol: 0.9 };
+const DEF_S = { sway: true, quality: 'low', sens: 1, vol: 0.9, look: 'bw' };
 G.settings = Object.assign({}, DEF_S, JSON.parse(localStorage.getItem('vcam.settings') || '{}'));
 const urlQ = (location.search.match(/[?&]q=(low|med|high)/) || [])[1]; if (urlQ) G.settings.quality = urlQ;
 const saveS = () => localStorage.setItem('vcam.settings', JSON.stringify(G.settings));
@@ -43,30 +44,34 @@ const camera = new THREE.PerspectiveCamera(86, innerWidth / innerHeight, 0.05, 1
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
 G.vmScene = new THREE.Scene(); G.vmScene.environmentIntensity = 0.12; const vmCam = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.01, 10); G.vmCam = vmCam; G.vmScene.environment = scene.environment;
 const vmAmb = new THREE.AmbientLight(0xffffff, 0.15); G.vmScene.add(vmAmb); const vmFill = new THREE.DirectionalLight(0xdfe6ff, 0.55); vmFill.position.set(-0.4, 0.3, -1); G.vmScene.add(vmFill); const vmRim = new THREE.DirectionalLight(0xffffff, 0.45); vmRim.position.set(0.8, 0.6, 0.6); G.vmScene.add(vmRim); const vmKey = new THREE.DirectionalLight(0xfff4e8, 0.6); vmKey.position.set(0.3, 1, 0.6); G.vmScene.add(vmKey); const vmBeam = new THREE.PointLight(0xfff0e0, 0.6, 1.5, 2); vmBeam.position.set(0.1, 0.05, -0.5); G.vmScene.add(vmBeam);
-const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 } },
+const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uStatic: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.07 }, uClean: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: [
-    'uniform sampler2D tDiffuse; uniform float uTime,uStatic,uGrain; uniform vec2 uRes; varying vec2 vUv;',
+    'uniform sampler2D tDiffuse; uniform float uTime,uStatic,uGrain,uClean; uniform vec2 uRes; varying vec2 vUv;',
     'float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }',
     'void main(){ vec2 c=vUv-0.5; c.x*=uRes.x/uRes.y; float r2=dot(c,c); c.x/=uRes.x/uRes.y;',
     ' float k=0.085; vec2 uv=0.5+c*(1.0+k*r2)/(1.0+k*0.32);',
     ' float line=step(0.985,h(vec2(floor(uv.y*90.0),floor(uTime*24.0))))*uStatic; uv.x+=line*0.02*(h(vec2(uTime))-0.5);',
     ' float ca=0.0025*r2*4.0+uStatic*0.004; vec3 col; col.r=texture2D(tDiffuse,uv+c*ca).r; col.g=texture2D(tDiffuse,uv).g; col.b=texture2D(tDiffuse,uv-c*ca).b;',
     ' float l=dot(col,vec3(0.299,0.587,0.114)); col=mix(vec3(l),col,0.72); col=(col-0.5)*1.08+0.5; col*=vec3(0.97,1.02,0.98); col=col*0.96+0.014;',
-    ' float n=h(uv*uRes+fract(uTime*7.13)*91.0)-0.5; col+=n*(uGrain*(1.25-l)+uStatic*0.35);',
-    ' col*=1.0-0.035*sin(vUv.y*uRes.y*1.6);',
+    ' float n=h(uv*uRes+fract(uTime*7.13)*91.0)-0.5; col+=n*(uGrain*(1.25-l)*(1.0-uClean)+uStatic*0.35);',
+    ' col*=1.0-0.035*(1.0-uClean)*sin(vUv.y*uRes.y*1.6);',
     ' col*=1.0-smoothstep(0.18,0.62,r2*1.6)*0.62;',
     ' if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);',
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
 const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
+const bwLook = installBWLook(composer, renderer); G.bwLook = bwLook;
+const urlLook = (location.search.match(/[?&]look=(bw|color)/) || [])[1]; if (urlLook) G.settings.look = urlLook;
+const applyLook = () => { const on = G.settings.look !== 'color'; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; }; applyLook();
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); bwLook.resize(); }
 addEventListener('resize', resize); resize();
 
 // ---------- menu / settings ----------
 let P = null, W = null, started = false, paused = false; G.stats = null;
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
-function syncSettings() { $('sSway').textContent = G.settings.sway ? 'ON' : 'OFF'; $('sSway').classList.toggle('sel', G.settings.sway); document.querySelectorAll('.q').forEach((b) => b.classList.toggle('sel', b.dataset.q === G.settings.quality)); $('sSens').value = G.settings.sens; $('sVol').value = G.settings.vol; }
+function syncSettings() { $('sSway').textContent = G.settings.sway ? 'ON' : 'OFF'; $('sSway').classList.toggle('sel', G.settings.sway); document.querySelectorAll('.q').forEach((b) => b.classList.toggle('sel', b.dataset.q === G.settings.quality)); $('sSens').value = G.settings.sens; $('sVol').value = G.settings.vol; document.querySelectorAll('.lk').forEach((b) => b.classList.toggle('sel', b.dataset.look === (G.settings.look === 'color' ? 'color' : 'bw'))); }
 $('sSway').onclick = () => { G.settings.sway = !G.settings.sway; saveS(); syncSettings(); };
+document.querySelectorAll('.lk').forEach((b) => (b.onclick = () => { G.settings.look = b.dataset.look; saveS(); applyLook(); syncSettings(); }));
 document.querySelectorAll('.q').forEach((b) => (b.onclick = () => { if (G.settings.quality === b.dataset.q) return; G.settings.quality = b.dataset.q; saveS(); location.reload(); }));
 $('sSens').oninput = (e) => { G.settings.sens = +e.target.value; saveS(); }; $('sVol').oninput = (e) => { G.settings.vol = +e.target.value; AU.setVol(G.settings.vol); saveS(); };
 $('bSet').onclick = () => { syncSettings(); show('sResume', false); show('sQuit', false); show('sBack', true); show('settings', true); };
@@ -604,7 +609,7 @@ function frame(now) {
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
-  bc.uniforms.uTime.value = now / 1000; composer.render();
+  bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); composer.render();
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
