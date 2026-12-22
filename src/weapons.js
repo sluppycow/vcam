@@ -4,6 +4,7 @@ import { AU } from './audio.js';
 import { FPViewArms } from './fpviewarms.js';
 import { GRIPS } from './grips.js';
 import { Foley } from './actorfoley.js';
+import { BodycamFeel } from './bodycamfeel.js';
 import { rigParts, actFire, actRelease, animAction, updDebris, dropMag, debrisStats, debrisStep } from './guncycle.js';
 // ---------- particles / impacts ----------
 const spr = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
@@ -92,13 +93,15 @@ export class Arsenal {
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: spr, color: 0xffc070, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); this.flash.scale.setScalar(0.25); this.flash.visible = false; this.root.add(this.flash);
     this.mlight = new THREE.PointLight(0xffb060, 0, 14, 1.4); G.scene.add(this.mlight);
     this.vmLight = new THREE.PointLight(0xffb060, 0, 3, 1.5); this.vs.add(this.vmLight);
+    this.bc = new BodycamFeel(this);
     this.select(0);
   }
   get cur() { return this.list[this.idx]; }
   get def() { return WEAPONS[this.cur]; }
-  select(i) { if (!this.list[i]) return; if (this.rl) { const mg = this.models[this.cur].userData.mag; if (mg) { mg.visible = true; mg.position.copy(mg.userData.rest); } this.rl = null; } this.idx = i; for (const k of this.list) this.models[k].visible = k === this.cur; this.reloadT = 0; this.equipT = 0.45; AU.play('mc_slide2', { vol: 0.4 }); }
+  inspect(v) { return this.bc ? this.bc.trigger(v) : false; }
+  select(i) { if (!this.list[i]) return; this.bc && this.bc.onSwap(); if (this.rl) { const mg = this.models[this.cur].userData.mag; if (mg) { mg.visible = true; mg.position.copy(mg.userData.rest); } this.rl = null; } this.idx = i; for (const k of this.list) this.models[k].visible = k === this.cur; this.reloadT = 0; this.equipT = 0.45; AU.play('mc_slide2', { vol: 0.4 }); }
   swap() { this.select((this.idx + 1) % this.list.length); }
-  reload(P) { const s = this.state[this.cur], d = this.def; if (this.rl || s.ammo >= d.mag || s.reserve <= 0) return;
+  reload(P) { const s = this.state[this.cur], d = this.def; if (this.rl || s.ammo >= d.mag || s.reserve <= 0) return; this.bc && this.bc.cancel();
     const now = G.time; const hits = P ? P.hitsTaken : 0; let st = 1; if (hits > 4) st = 4; else if (now - (G.lastShotAt ?? -99) < 3.5) st = 3; else if (hits >= 1 || now - (G.lastHitTime ?? -99) < 8) st = 2;
     const base = d.reload; const misses = st === 4 ? 2 + (Math.random() < 0.5 ? 1 : 0) : st === 3 ? 1 : 0; const dur = st === 1 ? base : st === 2 ? base * 0.95 : st === 3 ? base * 0.9 : base * 2.1;
     const empty = s.ammo === 0; let dur2 = dur, ph = { a: 0.1, b: 0.8, rk0: 0.8, rk1: 0.92 }; /* mag guns: empty = speed reload (mag drops free, slide/bolt release); with a round chambered = tactical (strip, drop, no rack) */
@@ -129,7 +132,7 @@ export class Arsenal {
   tryFire(held, pressed, P) {
     const d = this.def, s = this.state[this.cur]; if (this.cool > 0 || this.reloadT > 0 || this.equipT > 0.1) return false; if (!(d.auto ? held : pressed)) return false;
     if (s.ammo <= 0) { if (pressed) AU.play('mc_dry', { vol: 0.6 }); return false; }
-    s.ammo--; this.cool = 60 / d.rpm; this.shots++; G.stats.shots++; this.kick = 1; this.flashT = 0.05;
+    this.bc && this.bc.cancel(); s.ammo--; this.cool = 60 / d.rpm; this.shots++; G.stats.shots++; this.kick = 1; this.flashT = 0.05;
     AU.play(d.snd[(Math.random() * d.snd.length) | 0], { vol: 1.15, rate: d.sndRate || 1, verb: 0.75 });
     const cam = G.camera; const o = cam.getWorldPosition(new THREE.Vector3()); const dir = new THREE.Vector3(); const f = this.aimDir(cam, o);
     const right = new THREE.Vector3().crossVectors(f, cam.up).normalize(); const up = new THREE.Vector3().crossVectors(right, f);
@@ -185,6 +188,7 @@ export class Arsenal {
     const rlc = Math.min(1, Math.abs(rl)) * (this.rl ? 1 : 0), rlIn = this.rl ? Math.min(1, this.rl.t / 0.25, Math.max(0, (this.rl.dur - this.rl.t) / 0.3)) : 0; gr.rotation.set((UU.adsPitch || 0) * a + (d.hipPitch || 0) * (1 - a) + this.kick * (d.shotgun ? 0.14 : 0.08) + rlIn * 0.08 + rlc * 0.03 + this.lag.y * 2 + (P.sprinting ? -0.5 : 0) + eq * 0.6 - (G.lowK || 0) * 0.55, this.lag.x * 2 + (P.sprinting ? 0.6 : 0) + rlIn * (d.slot === 'side' ? 0.6 : 0.38), -P.leanRoll * 0.4 - rlIn * 0.62 - rlc * 0.05 + tx * 4); if (this.rl && this.rl.empty && d.slot === 'side') { const kk = this.rl.t / this.rl.dur; const w = Math.max(0, Math.min(1, (kk - 0.76) / 0.05)) * Math.max(0, Math.min(1, (0.97 - kk) / 0.05)); gr.rotation.y -= 0.85 * w; gr.rotation.z += 0.55 * w; } // rack: gun turned right, slide top up for the overhand hand
     if (G.cqcAnim) { G.cqcAnim.t += dt; const t = G.cqcAnim.t; const k = Math.sin(Math.min(1, t / 0.6) * Math.PI); gr.position.y -= 0.35 * k; gr.rotation.z += 1.2 * k * (t < 0.3 ? t / 0.3 : 1); if (t > 0.6) G.cqcAnim = null; }
     this.animHand(gr, dt); animAction(this, gr, dt); { const U2 = gr.userData, L = U2.lh, r2 = this.rl; const k2 = r2 ? r2.t / r2.dur : 0; const R0 = L.userData.rest; if (r2 && r2.empty && k2 >= 0.8 && k2 < 0.93 && d.slot === 'side') { L.userData.f = new THREE.Vector3(0.8, 0.35, 0.3); L.userData.t = new THREE.Vector3(0, 0.1, 1); L.userData.curl = { index: [1.0, 1.1, 0.6], middle: [1.05, 1.15, 0.6], ring: [1.1, 1.15, 0.6], pinky: [1.1, 1.1, 0.6], thumb: [0.4, 0.5, 0.3] }; L.userData.aim = null; } else if (r2 && k2 > 0.06 && k2 < 0.8 && !d.shotgun) { L.userData.f = new THREE.Vector3(0.3, -0.35, -0.9); L.userData.t = new THREE.Vector3(0, 0.9, -0.3); L.userData.curl = { index: [1.25, 1.3, 0.9], middle: [1.3, 1.35, 0.9], ring: [1.3, 1.35, 0.9], pinky: [1.3, 1.35, 0.9], thumb: [0.5, 0.5, 0.3] }; L.userData.aim = null; } else { L.userData.f = R0.f; L.userData.t = R0.t; L.userData.curl = R0.curl; L.userData.aim = R0.aim; } if (U2.shell) U2.shell.position.copy(L.position); if (U2.trig && d.slot === 'side') { const Rr = U2.rh.userData, r0 = Rr.rest, on = this.ads > 0.6 || this.cool > 0; if (on) { Rr.curl = { ...r0.curl, index: [0.75, 0.95, 0.45] }; Rr.aim = { ...(r0.aim || {}), index: [U2.trig.x + 0.012, U2.trig.y, U2.trig.z + 0.02] }; } else { Rr.curl = r0.curl; Rr.aim = r0.aim; } } }
+    if (this.bc) this.bc.update(dt, P, IN, gr, a);
     if (G.vmCam && G.vmFovBase) { const z0 = (d.vmFov || 1) + ((d.vmFovAds || 1) - (d.vmFov || 1)) * this.ads; const want = G.vmFovBase * (z0 + (1 - z0) * (d.rlHip ? this.rlIn0 || 0 : 0)); if (Math.abs(G.vmCam.fov - want) > 0.01) { G.vmCam.fov = want; G.vmCam.updateProjectionMatrix(); } }
     this.arms.o.visible = this.root.visible; { const r0 = d.armRoot || [0, -0.2, -0.11], r1 = d.armRootAds || r0, aa = this.ads; this.arms.o.position.set(r0[0] + (r1[0] - r0[0]) * aa, r0[1] + (r1[1] - r0[1]) * aa, r0[2] + (r1[2] - r0[2]) * aa); } this.arms.shoulderIn = d.shoulderIn || 0; { const aa = this.ads, lr = (a0, a1) => (a0 ? [0, 1, 2].map((i) => a0[i] + ((a1 || a0)[i] - a0[i]) * aa) : null); const oR = lr(d.shR, d.shRAds), oL = lr(d.shL, d.shLAds); this.arms.shOff = oR || oL ? { R: oR, L: oL } : null; } /* ld15: bladed stance - right shoulder sits further back than the left, so the trigger arm is not folded shut */ this.arms.LDdeg = d.slot === 'side' ? 36 : 30; { { const hs = (this.def && this.def.handScale) || 0.88, BB = this.arms.B; if (BB.handR) BB.handR.scale.setScalar(hs); if (BB.handL) BB.handL.scale.setScalar(hs); } /* rig hand is ~12% oversized (75 mm knuckle span, 25 mm fingers): 0.88 on every gun */ const G5 = GRIPS[gr.userData.key]; if (G5 && G5.R && G5.L) { const r5 = this.rl, k5 = r5 ? r5.t / r5.dur : 0; const pumpG = !!(this.def && this.def.shotgun && gr.userData.pump); const off = r5 && k5 > 0.03 && k5 < (pumpG ? r5.ph.b - 0.02 : 0.93); /* pump gun: the support hand is back on the forend before the rack (k 0.8-0.92) and racks it with the wrap grip */ this.supW = this.supW == null ? 1 : this.supW + ((off ? 0 : 1) - this.supW) * Math.min(1, dt * 14); const trg = this.ads > 0.6 || this.cool > 0 ? 1 : 0; this.trigW = (this.trigW || 0) + (trg - (this.trigW || 0)) * Math.min(1, dt * 16); const U5 = gr.userData; let so = null; if (pumpG) { const pm = gr.userData.pump; gr.updateMatrixWorld(true); const pw = gr.worldToLocal(pm.getWorldPosition(new THREE.Vector3())); if (!pm.userData.restG || (!r5 && !(U5.act && U5.act.pt < 0.6))) pm.userData.restG = pw.clone(); /* not while the fore-end is cycling after a shot */ so = pw.sub(pm.userData.restG); /* support hand rides with the pump, in gun space */ } else so = U5.lhRest && this.supW > 0.98 ? U5.lh.position.clone().sub(U5.lhRest.p) : null; this.arms.solveGrip(gr, G5, { trig: this.trigW, supW: this.supW, supOff: so }); } else this.arms.solve(gr); }
     // muzzle flash
@@ -240,6 +244,7 @@ export class Arsenal {
     gr.rotation.x += bp + sp * (1 - a * 0.5); gr.rotation.z += broll + LV.hx * 1.5;
     // (the FP arms are IK-solved onto the gun's grips every frame, so they ride the same breathing / settle motion as the weapon)
     const ao = this.arms && this.arms.o; if (ao && !G.guardOn) { ao.position.y += Math.sin(LV.ph - 0.3) * 0.0016 * amp; }
+    G.breathPh = LV.ph; G.breathAdr = adr;
     this.lvDbg = { adr: +adr.toFixed(3), bx: +bx.toFixed(5), by: +by.toFixed(5), sx: +sx.toFixed(5), sy: +sy.toFixed(5), ph: +LV.ph.toFixed(3) };
   }
   debris() { return debrisStats(); }

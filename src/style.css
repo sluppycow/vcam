@@ -33,7 +33,7 @@ body.touch #spot,body.touch #warn{font-size:12px}body.touch #spot{top:14%}body.t
 #bAds{right:calc(112px + env(safe-area-inset-right));bottom:30px}#bReload{right:calc(112px + env(safe-area-inset-right));bottom:78px}
 #bLeanL{right:calc(176px + env(safe-area-inset-right));bottom:126px}#bLeanR{right:calc(112px + env(safe-area-inset-right));bottom:126px}
 #bUse{right:calc(20px + env(safe-area-inset-right));bottom:126px}#bBreach{right:calc(20px + env(safe-area-inset-right));bottom:172px}#bYell{right:calc(84px + env(safe-area-inset-right));bottom:172px}
-#bLight{right:calc(176px + env(safe-area-inset-right));bottom:30px}#bSwap{right:calc(176px + env(safe-area-inset-right));bottom:78px}#bCrouch{left:calc(160px + env(safe-area-inset-left));bottom:30px}
+#bLight{right:calc(176px + env(safe-area-inset-right));bottom:30px}#bSwap{right:calc(176px + env(safe-area-inset-right));bottom:78px}#bCrouch{left:calc(160px + env(safe-area-inset-left));bottom:30px}#bInspect{left:calc(160px + env(safe-area-inset-left));bottom:78px}
 #bPause{right:calc(8px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));width:44px;height:32px}
 .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,rgba(20,24,26,.75),rgba(0,0,0,.94));z-index:5;font-family:"Courier New",monospace;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #menu{background:radial-gradient(ellipse at 50% 30%,#141a1e,#000 75%)}

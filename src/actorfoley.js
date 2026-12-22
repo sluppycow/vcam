@@ -45,6 +45,10 @@ const KINDS = {
   rstep(c, d, t) { burst(c, d, { t, dur: 0.09, f0: 420, f1: 260, q: 1.0, vol: 0.5, atk: 0.004 }); burst(c, d, { t: t + 0.005, dur: 0.06, f0: 2400, f1: 1600, q: 0.8, vol: 0.16, atk: 0.004 }); },
   rgear(c, d, t) { burst(c, d, { t, dur: 0.13, f0: 1700, f1: 1200, q: 0.9, vol: 0.3, atk: 0.03 }); if (Math.random() < 0.5) tick(c, d, { t: t + 0.03, f: 3000 + Math.random() * 1500, vol: 0.08, dec: 0.03 }); },
   rkneel(c, d, t) { burst(c, d, { t, dur: 0.34, f0: 1400, f1: 800, q: 0.8, vol: 0.55, atk: 0.05 }); burst(c, d, { t: t + 0.2, dur: 0.12, f0: 300, f1: 160, q: 1.1, vol: 0.6, atk: 0.006 }); burst(c, d, { t: t + 0.34, dur: 0.1, f0: 280, f1: 150, q: 1.1, vol: 0.45, atk: 0.006 }); },
+  // r23: weapon inspect non-speech cloth/metal/mag-tap foley
+  inspCloth(c, d, t) { burst(c, d, { t, dur: 0.19, f0: 1700, f1: 1150, q: 0.95, vol: 0.34, atk: 0.04 }); },
+  inspMetal(c, d, t) { tick(c, d, { t, f: 3550, vol: 0.24, dec: 0.04 }); tick(c, d, { t: t + 0.045, f: 4200, vol: 0.14, dec: 0.03 }); },
+  inspTap(c, d, t) { burst(c, d, { t, dur: 0.075, f0: 420, f1: 240, q: 1.2, vol: 0.55, atk: 0.004 }); tick(c, d, { t: t + 0.008, f: 2550, vol: 0.18, dec: 0.03 }); },
   rlunge(c, d, t) { burst(c, d, { t, dur: 0.22, f0: 1200, f1: 2000, q: 0.8, vol: 0.5, atk: 0.02 }); burst(c, d, { t, dur: 0.1, f0: 380, f1: 220, q: 1.0, vol: 0.45, atk: 0.004 }); },
 };
 

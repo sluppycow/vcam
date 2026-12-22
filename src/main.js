@@ -461,7 +461,7 @@ function nearestDoor(r = 1.9) { let best = null, bd = r; const f = P.forward().s
 function interact(dt) {
   for (const k of IN.press) { if (k === 'use') useHeld = true; if (k === 'useUp') useHeld = false; }
   const pressed = IN.press; const per = nearestPerson(); const door = nearestDoor();
-  if (pressed.has('reload')) W.reload(P); if (pressed.has('w1')) W.select(0); if (pressed.has('w2')) W.select(1); if (pressed.has('swap')) W.swap();
+  if (pressed.has('reload')) W.reload(P); if (pressed.has('w1')) W.select(0); if (pressed.has('w2')) W.select(1); if (pressed.has('swap')) W.swap(); if (pressed.has('inspect')) W.inspect();
   yellCd -= dt; if (pressed.has('yell') && yellCd <= 0) { yellCd = 1.6; const l = ['POLICE! DROP THE WEAPON!', 'POLICE! GET ON THE GROUND! NOW!', 'DROP IT! HANDS WHERE I CAN SEE THEM!'][G.yells = ((G.yells || 0) + 1) % 3]; UI.sub('YOU: "' + l + '"', 2); AU.speak(l, { rate: 1.25, pitch: 0.75, vol: 1 }); for (const p of G.people) if (p.kind === 'robber') p.yelled(P); }
   if (pressed.has('breach')) { const d = nearestDoor(1.8); if (d) { const r = d.kick(P); UI.warn(r === 'HOLDS' ? 'DOOR HOLDS — KICK AGAIN' : r === 'ALREADY OPEN' ? 'ALREADY OPEN' : 'BREACH! ' + d.name, 'amber', 1.2); } }
   if (per) { UI.prompt(per.kind === 'hostage' ? 'HOLD <kbd>F</kbd> SECURE HOSTAGE' : 'HOLD <kbd>F</kbd> CUFF SUSPECT'); if (useHeld) { holdK += dt / 0.9; UI.progress(holdK, per.kind === 'hostage' ? 'SECURING...' : 'CUFFING...'); if (holdK >= 1) { holdK = 0; useHeld = false; per.kind === 'hostage' ? per.secure() : per.cuff(); UI.progress(0); UI.warn(per.kind === 'hostage' ? 'HOSTAGE SECURED' : 'SUSPECT IN CUSTODY', 'green', 1.6); } } else { holdK = 0; UI.progress(0); } }
@@ -610,6 +610,6 @@ requestAnimationFrame(frame);
 // ---------- debug/test API ----------
 window.VCAM = { THREE, A, vmCam, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; },
   tp(x, z, yaw = null, pitch = 0) { P.pos.set(x, 0, z); if (yaw !== null) P.yaw = yaw; P.pitch = pitch; },
-  press(k) { IN.press.add(k); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
+  press(k) { IN.press.add(k); }, inspect(v) { return W && W.inspect(v); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
   doors() { return G.doors.map((d) => ({ name: d.name, a: +(d.a * 57.3).toFixed(1), locked: d.locked, state: d.state })); } };
 document.getElementById('bSkip').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (G.intro) G.intro.skip(); });
