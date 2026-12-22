@@ -58,4 +58,70 @@ export const AU = {
     const vg = ctx.createGain(); vg.gain.value = 0.3; out.connect(vg); vg.connect(this.verbIn);
     o.start(t0); o.stop(t0 + dur + 0.05); ns.start(t0); ns.stop(t0 + dur + 0.05);
   },
+  // ---------- r22: realistic world foley (environmental / mechanical only, no voices) ----------
+  // every r22 sound goes through AU.wl (a gain ahead of the master) so the world-life module can mute ambience on pause / debrief
+  wlBus() { const ctx = this.ctx; if (!ctx) return null; if (!this.wl) { this.wl = ctx.createGain(); this.wl.gain.value = 1; this.wl.connect(this.master); } return this.wl; },
+  noiseBuf(sec = 2, brown = false) { const ctx = this.ctx; const key = sec + (brown ? 'b' : 'w'); this._nb = this._nb || {}; if (this._nb[key]) return this._nb[key];
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0); let l = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; }
+    const f = Math.floor(ctx.sampleRate * 0.05); for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[len - f + i] * (1 - k); } // seamless loop seam
+    return (this._nb[key] = b); },
+  out(node, pos, ref, verb) { const bus = this.wlBus(); let o = node; if (pos) { const p = this.panner(pos, ref || 2); node.connect(p); o = p; } o.connect(bus); if (verb) { const vg = this.ctx.createGain(); vg.gain.value = verb; o.connect(vg); vg.connect(this.verbIn); } return o; },
+  noiseSrc(brown = false, sec = 2) { const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf(sec, brown); s.loop = true; s.start(0, Math.random() * sec); this.loops.push(s); return s; },
+  filt(type, f, q = 1) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; },
+  gain(v) { const g = this.ctx.createGain(); g.gain.value = v; return g; },
+  // continuous bed: filtered looping noise. returns the output gain (its .gain drives zone fades)
+  noiseLoop({ brown = false, type = 'lowpass', freq = 400, q = 0.7, vol = 0.05, pos = null, ref = 3, verb = 0 } = {}) {
+    if (!this.ctx) return null; const s = this.noiseSrc(brown), f = this.filt(type, freq, q), g = this.gain(vol); s.connect(f); f.connect(g); const o = this.out(g, pos, ref, verb); g.filter = f; g.pan = pos ? o : null; return g; },
+  // continuous bed: sum of oscillator partials [freq, amp, type?], e.g. mains hum / compressor drone
+  toneLoop(partials, { vol = 0.02, pos = null, ref = 3, lp = 0, type = 'sine', verb = 0 } = {}) {
+    const ctx = this.ctx; if (!ctx) return null; const g = this.gain(vol); let head = g; if (lp) { head = this.filt('lowpass', lp, 0.7); head.connect(g); }
+    for (const [f, a, t] of partials) { const o = ctx.createOscillator(); o.type = t || type; o.frequency.value = f; const og = this.gain(a); o.connect(og); og.connect(head); o.start(); this.loops.push(o); }
+    const o = this.out(g, pos, ref, verb); g.pan = pos ? o : null; return g; },
+  setPos(pn, x, y, z) { if (!pn) return; if (pn.positionX) { pn.positionX.value = x; pn.positionY.value = y; pn.positionZ.value = z; } else pn.setPosition(x, y, z); },
+  ready() { return !!(this.ctx && this.ctx.state === 'running' && this.master); },
+  tone(freq, t0, dur, vol, { type = 'sine', pos = null, ref = 2, verb = 0.2, attack = 0.004, end = null, dest = null } = {}) {
+    const ctx = this.ctx, o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t0); if (end) o.frequency.exponentialRampToValueAtTime(end, t0 + dur);
+    const g = this.gain(0); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); o.connect(g);
+    if (dest) g.connect(dest); else this.out(g, pos, ref, verb); o.start(t0); o.stop(t0 + dur + 0.05); return g; },
+  burst(t0, dur, vol, { type = 'bandpass', freq = 2000, q = 1, pos = null, ref = 2, verb = 0.2, attack = 0.002, brown = false } = {}) {
+    const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = this.noiseBuf(2, brown); const f = this.filt(type, freq, q);
+    const g = this.gain(0); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur); s.connect(f); f.connect(g); this.out(g, pos, ref, verb);
+    s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + 0.05); return g; },
+  // convenience-store entry chime: two struck tuned bars (ding ~E6, dong ~C#6) with long decay and a small plastic-box resonance
+  chime(pos, vol = 0.3) { if (!this.ready()) return; const t = this.ctx.currentTime, R = Math.random;
+    const bar = (f, at, v) => { this.tone(f, at, 1.9, v, { pos, ref: 2.2, verb: 0.55, attack: 0.003 }); this.tone(f * 2.76, at, 0.55, v * 0.22, { pos, ref: 2.2, verb: 0.4, attack: 0.002 }); this.tone(f * 5.4, at, 0.16, v * 0.06, { pos, ref: 2.2, verb: 0.3, attack: 0.001 }); this.burst(at, 0.012, v * 0.25, { freq: 4500, q: 0.8, pos, ref: 2.2, verb: 0.2 }); };
+    bar(1318 * (0.995 + R() * 0.01), t, vol); bar(1109 * (0.995 + R() * 0.01), t + 0.62, vol * 0.9); this.wlCount = (this.wlCount || 0) + 1; },
+  // compressor / relay: tiny mechanical click + faint contact tick
+  relay(pos, vol = 0.05) { if (!this.ready()) return; const t = this.ctx.currentTime; this.burst(t, 0.018, vol, { freq: 1800, q: 1.2, pos, ref: 1.6, verb: 0.35 }); this.tone(210, t, 0.05, vol * 0.5, { pos, ref: 1.6, verb: 0.3, end: 120 });
+    this.burst(t + 0.035, 0.012, vol * 0.5, { freq: 2600, q: 1.5, pos, ref: 1.6, verb: 0.3 }); },
+  // distant highway pass: low-passed noise swell, doppler-ish drop, panned across the distance
+  carPass(pos, vol = 0.12, dur = 4.5, dir = 1) { if (!this.ready()) return; const ctx = this.ctx, t = ctx.currentTime; const s = ctx.createBufferSource(); s.buffer = this.noiseBuf(2, true);
+    const lp = this.filt('lowpass', 260, 0.8); lp.frequency.setValueAtTime(240, t); lp.frequency.linearRampToValueAtTime(520, t + dur * 0.45); lp.frequency.linearRampToValueAtTime(200, t + dur);
+    const bp = this.filt('bandpass', 120, 0.6); bp.frequency.setValueAtTime(150, t); bp.frequency.linearRampToValueAtTime(95, t + dur);
+    const g = this.gain(0); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.42); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const pn = this.panner(pos, 12); pn.rolloffFactor = 0.6; if (pn.positionX) { pn.positionX.setValueAtTime(pos[0] - 45 * dir, t); pn.positionX.linearRampToValueAtTime(pos[0] + 45 * dir, t + dur); } else { pn.setPosition(pos[0] - 45 * dir, pos[1], pos[2]); }
+    s.connect(lp); lp.connect(bp); bp.connect(g); g.connect(pn); pn.connect(this.wlBus()); s.start(t, Math.random()); s.stop(t + dur + 0.1); },
+  // bullet impact foley on store fixtures
+  hitFoley(kind, pos) { if (!this.ready()) return; const t = this.ctx.currentTime, R = Math.random; this.wlHits = (this.wlHits || 0) + 1;
+    if (kind === 'glass') { // cooler door glass: sharp crack + falling tinkles
+      this.burst(t, 0.05, 0.26, { type: 'highpass', freq: 2500, pos, ref: 1.8, verb: 0.45 });
+      const n = 3 + ((R() * 3) | 0); for (let i = 0; i < n; i++) { const at = t + 0.03 + R() * 0.35, f = 2800 + R() * 5200; this.tone(f, at, 0.08 + R() * 0.18, 0.05 + R() * 0.06, { pos: [pos[0] + (R() - 0.5) * 0.4, Math.max(0.05, pos[1] - R() * 0.8), pos[2]], ref: 1.8, verb: 0.5 }); }
+    } else if (kind === 'can') { // cans / bottles on a steel shelf: dull thud + metallic clinks + shelf rattle
+      this.burst(t, 0.07, 0.28, { freq: 420, q: 0.8, pos, ref: 1.6, verb: 0.4 }); this.tone(160 + R() * 40, t, 0.09, 0.15, { pos, ref: 1.6, verb: 0.3, end: 90 });
+      const n = 2 + ((R() * 3) | 0); for (let i = 0; i < n; i++) { const at = t + 0.01 + R() * 0.22; this.tone(1400 + R() * 2200, at, 0.06 + R() * 0.12, 0.05 + R() * 0.05, { pos, ref: 1.6, verb: 0.45 }); this.tone(3100 + R() * 1800, at, 0.04 + R() * 0.06, 0.025, { pos, ref: 1.6, verb: 0.4 }); }
+      for (let i = 0; i < 3; i++) this.burst(t + 0.04 + i * (0.05 + R() * 0.04), 0.03, 0.06, { freq: 900 + R() * 600, q: 3, pos, ref: 1.6, verb: 0.35 });
+    } else if (kind === 'pump') { // hollow sheet-metal pump housing: resonant knock + panel ring
+      this.tone(190 + R() * 30, t, 0.22, 0.24, { pos, ref: 2, verb: 0.15, end: 120 }); this.burst(t, 0.04, 0.2, { freq: 1200, q: 1.2, pos, ref: 2, verb: 0.15 });
+      this.tone(740 + R() * 80, t, 0.3, 0.06, { pos, ref: 2, verb: 0.15 }); this.tone(1330 + R() * 120, t, 0.18, 0.035, { pos, ref: 2, verb: 0.15 });
+    } },
+  // distant radio traffic: squelch open + short static burst with syllable-like flutter, low-passed so it never reads as a voice
+  radioBlip(pos, vol = 0.08, muffle = 900) { if (!this.ready()) return; const ctx = this.ctx, t = ctx.currentTime, R = Math.random; const lp = this.filt('lowpass', muffle, 0.7); const g = this.gain(1); lp.connect(g); this.out(g, pos, 2.5, 0.1);
+    const seg = (name, at, dur, v, off) => { const b = this.buf[name]; if (!b) return; const s = ctx.createBufferSource(); s.buffer = b; const sg = this.gain(v); s.connect(sg); sg.connect(lp); s.start(at, off, dur); };
+    seg('mc_squelch', t, 0.08, vol * 0.7, 0); const d = 0.25 + R() * 0.5; seg('mc_static', t + 0.07, d, vol, R() * 0.5);
+    for (let k = 0; k < 4; k++) { const at = t + 0.09 + (d * k) / 4; g.gain.setTargetAtTime(0.55 + R() * 0.45, at, 0.02); }
+    seg('mc_squelch', t + 0.08 + d, 0.12, vol * 0.6, 0.1); },
+  // suspension / chassis creak of an idling heavy vehicle
+  creak(pos, vol = 0.06) { if (!this.ready()) return; const b = this.buf['fd_creak']; if (!b) return; const ctx = this.ctx, s = ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = 0.55 + Math.random() * 0.2;
+    const lp = this.filt('lowpass', 1100, 0.7), g = this.gain(vol); s.connect(lp); lp.connect(g); this.out(g, pos, 2.5, 0.1); s.start(0, 0.05, 0.7); },
 };
