@@ -436,7 +436,7 @@ export class Robber extends Person {
     const cf = cam.getWorldDirection(new THREE.Vector3()).normalize(); const cr = V().set(1, 0, 0).applyQuaternion(cam.quaternion).normalize(); const cu = V().set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
     const t = G.time; const mv = Math.min(1, S.mashVis || 0);
     // chest-to-chest: a slight twist (right shoulder forward) and lean in, then slide him so his head is ~0.45 m from the lens
-    this.root.rotation.y = this.yaw + 0.3; this.root.updateMatrixWorld(true); const wob = Math.sin(t * 9) * 0.006 + Math.sin(t * 27) * 0.006 * (0.4 + mv);
+    this.root.rotation.y = this.yaw + 0.3; this.root.updateMatrixWorld(true); const wob = Math.sin(t * 5.5) * 0.002 + Math.sin(t * 23) * 0.0012 * (0.4 + mv);
     // stand him upright and a bit taller in the grab so his face is near eye level and faces the camera
     { const s1 = this.model.getObjectByName('spine_01'); if (s1 && B.spine_02) aimBone(s1, B.spine_02, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
       if (B.spine_02 && B.spine_03) aimBone(B.spine_02, B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.10), 0.85);
@@ -458,7 +458,7 @@ export class Robber extends Person {
     // thumb/index side, and the blade comes out of the fist toward the camera/face
     { const ms0 = Math.min(1.5, S.mashVis || 0); var fight = Math.min(1, ms0 / 1.2); // mashing shoves the knife back
       const push = (0.022 * (0.5 + 0.5 * Math.sin(t * 2.6)) + 0.006 * Math.sin(t * 11.0)) * (1 - 0.75 * fight);
-      const jit = 0.004 * (1 + ms0);
+      const jit = 0.0012 * (1 + ms0 * 0.6);
       const fd = 0.33 - push + 0.06 * fight + Math.sin(t * 23) * jit; /* r20b: mashing drives the knife fist back toward him */ const thv = Math.tan(cam.fov * Math.PI / 360), thh = thv * cam.aspect; // fist sits lower-centre-right at about mouth/chin height of the frame
       const handT = cp.clone().addScaledVector(cf, fd).addScaledVector(cr, fd * thh * 0.10 + Math.sin(t * 17) * jit).addScaledVector(cu, fd * thv * (-0.09) + wob + Math.cos(t * 19) * jit);
       if (this.gPalmOff) handT.sub(this.gPalmOff); // the target is for the middle of the fist, not the wrist bone

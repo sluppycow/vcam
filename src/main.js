@@ -527,7 +527,7 @@ function struggle(dt) {
     P.yaw = S.y0 + d0 * e; P.pitch = S.p0 + (tp - S.p0) * e; S.blended = e;
   } else { P.yaw += dy * Math.min(1, dt * 10); P.pitch += (tp - P.pitch) * Math.min(1, dt * 10); }
   G.shake = Math.max(G.shake, 0.3 + Math.min(0.9, S.mashVis * 0.3)); P.update(dt, { mx: 0, my: 0, lookX: 0, lookY: 0, press: new Set() }, 0);
-  P.pitch += Math.sin(G.time * 31) * 0.004 * (1 + S.mashVis * 1.5); P.yaw += Math.sin(G.time * 23) * 0.003 * S.mashVis;
+  P.pitch += Math.sin(G.time * 29) * 0.0014 * (1 + S.mashVis * 0.7); P.yaw += Math.sin(G.time * 23) * 0.0010 * S.mashVis;
   if (P.spot) { if (r._fl0 === undefined) r._fl0 = [P.flash, P.spot.distance, P.spot.decay]; P.spot.intensity = P.flash ? 4 : 0; P.spot.distance = 6; P.spot.decay = 1.2; } // close-range flashlight would blow him out to white
   G.vmScene.visible = false; // gun is trapped between you: hands are fighting the knife arm
   // sounds: scuffle, the robber's strained yelling, your own panicked grunts/breathing
@@ -539,49 +539,45 @@ function struggle(dt) {
 }
 // r20 knife grab: the operator's own arms come up to catch and brace the attacker's knife wrist/forearm.
 // vmScene stays visible during the struggle but the weapon is stowed (hidden), so only the two viewmodel arms show.
-const GUARD_OFF = new THREE.Vector3(0, 0, -0.25); // shoulders forward so the upper arms stay in front of the lens
+const GUARD_OFF = new THREE.Vector3(0, -0.04, 0.01); // shoulders below/behind the lens so forearms reach straight up-forward into the wrists
 function guardArms(dt) {
   const S = G.struggle, W = G.arsenal; if (!W || !W.arms) return;
-  if (!S) { if (G.guardOn) { G.guardOn = false; W.arms.guardEnd(); if (G.brim) G.brim.visible = true; W.root.visible = true; } return; }
+  if (!S) { if (G.guardOn) { G.guardOn = false; W.arms.guardEnd(); if (G.brim) G.brim.visible = true; W.root.visible = true; if (!P.dead && G.playing) W.update(0, P, IN); } return; }
   const r = S.r; if (!r || !r.B || !r.B.hand_r) return;
   G.guardOn = true; G.vmScene.visible = true; W.root.visible = false; if (G.brim) G.brim.visible = false;
   const cam = G.camera; cam.updateMatrixWorld(true); const inv = cam.matrixWorld.clone().invert();
   const k = Math.tan(THREE.MathUtils.degToRad(G.vmCam.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-  const CV = (o) => { const v = o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv); v.x *= k; v.y *= k; return v; }; // r23: world -> vm space. Only x/y scale by the FOV ratio: scaling z too leaves y/z unchanged, so the vm camera (narrower FOV) drew the targets ~1.8x farther from the screen centre (hands sank to the bottom)
+  const CV = (o) => { const v = o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv); v.x *= k; v.y *= k; return v; };
   const t = G.time; S.gage = (S.gage || 0) + dt;
   const mv = Math.min(1.5, S.mashVis || 0), fight = Math.min(1, mv / 1.2);
-  const reach = Math.min(1, S.gage / 0.3); const re = reach * reach * (3 - 2 * reach); // arms come up over ~0.35 s
+  const reach = Math.min(1, S.gage / 0.25); const re = reach * reach * (3 - 2 * reach);
   const hw = CV(r.B.hand_r), ew = CV(r.B.lowerarm_r);
   let fa = hw.clone().sub(ew); if (fa.lengthSq() < 1e-6) fa.set(1, 0, 0); fa.normalize(); // elbow -> wrist
-  const fl = hw.distanceTo(ew); // robber forearm length (elbow -> wrist)
-  // r23: left palm locks onto his knife wrist just behind the fist, right palm braces his forearm below it.
-  // Palms sit on the near (lens) side of his arm so the gloved fingers wrap over it toward the lens.
-  const wrist = hw.clone().addScaledVector(fa, -0.10 * fl);
-  const fore = hw.clone().addScaledVector(fa, -0.48 * fl);
-  const br = Math.sin(t * 3.1), trem = Math.sin(t * 37) * 0.0016 * (1 + mv) + Math.sin(t * 23.3) * 0.0012;
-  const push = 0.03 * fight; // mash: shove the attacker's arm away from the face (his arm itself is driven back by poseGrab)
-  const bob = 0.004 * br;
-  const back = (1 - fight) * 0.006; // not mashing: arms are pressed back a little toward the lens
-  const mk = (base, dx, dy, dz) => base.clone().add(new THREE.Vector3(dx, dy + bob + trem, dz));
-  let Rp = mk(wrist, 0.002, -0.004, 0.048 + back - push);  // right hand clamps his knife wrist
-  let Lp = mk(fore, -0.004, -0.004, 0.048 + back - push);   // left hand braces his forearm
-  const R0 = new THREE.Vector3(0.16, -0.30, -0.22), L0 = new THREE.Vector3(-0.16, -0.30, -0.22);
+  const fl = hw.distanceTo(ew);
+  // Right hand clamps his knife wrist right behind the fist; left hand grips his forearm lower down so both hands read cleanly separated.
+  const wrist = hw.clone().addScaledVector(fa, -0.02 * fl);
+  const fore = hw.clone().addScaledVector(fa, -0.58 * fl);
+  const strain = Math.sin(t * 29) * 0.0005 * (1 + mv * 0.6); // crisp isometric micro-strain, no sloppy wobble
+  const press = 0.020 - 0.006 * fight; // stay locked on the near (lens) side of his wrist/forearm as poseGrab drives his arm back
+  let Rp = wrist.clone().add(new THREE.Vector3(0.002, 0.010 + strain, press));
+  let Lp = fore.clone().add(new THREE.Vector3(-0.002, 0.004 - strain, press));
+  const R0 = new THREE.Vector3(0.14, -0.26, -0.18), L0 = new THREE.Vector3(-0.14, -0.26, -0.18);
   Rp = R0.clone().lerp(Rp, re); Lp = L0.clone().lerp(Lp, re);
-  const Rf = new THREE.Vector3(-0.30, 1, -0.12).normalize(); // right hand: fingers up and inward over the knife wrist
-  const Lf = new THREE.Vector3(0.30, 1, -0.12).normalize();  // left hand: fingers up and inward over the forearm
-  const palmN = (palm, tgt) => { const n = tgt.clone().sub(palm); return n.normalize(); };
-  const Rn = palmN(Rp, wrist), Ln = palmN(Lp, fore);
-  // palmar = (f x t) * (R ? -1 : 1)  ->  solve t for the wanted palm normal
-  const Rt = new THREE.Vector3().crossVectors(Rf, Rn).negate().normalize(); // right: f x t = -n
-  const Lt = new THREE.Vector3().crossVectors(Lf, Ln).normalize();          // left:  f x t = n
-  const grip = { index: [1.15, 1.35, 0.8], middle: [1.2, 1.4, 0.85], ring: [1.25, 1.45, 0.85], pinky: [1.3, 1.45, 0.85], thumb: [0.5, 0.6, 0.4] }; // r23: closed grip around his wrist/forearm
+  // Fingers curl up and forward over his wrist/forearm; backs of gloved hands face the camera, palms ALWAYS face forward into his arm.
+  const Rf = new THREE.Vector3(-0.16, 0.90, -0.40).normalize();
+  const Lf = new THREE.Vector3(0.20, 0.88, -0.42).normalize();
+  const orthoN = (want, fDir) => want.clone().addScaledVector(fDir, -want.dot(fDir)).normalize();
+  const Rn = orthoN(new THREE.Vector3(-0.08, -0.25, -1).normalize(), Rf);
+  const Ln = orthoN(new THREE.Vector3(0.08, -0.25, -1).normalize(), Lf);
+  // palmar = (f x t) * (R ? -1 : 1)  =>  for f x t = -Rn use t = f x Rn; for f x t = +Ln use t = Ln x f
+  const Rt = new THREE.Vector3().crossVectors(Rf, Rn).normalize();
+  const Lt = new THREE.Vector3().crossVectors(Ln, Lf).normalize();
+  const grip = { index: [1.05, 1.35, 0.85], middle: [1.1, 1.4, 0.9], ring: [1.15, 1.45, 0.9], pinky: [1.2, 1.45, 0.9], thumb: [0.65, 0.75, 0.45] };
   const arms = W.arms;
-  arms.guard({ off: GUARD_OFF, s: 0.47, k,
-    R: { palm: Rp, f: Rf, t: Rt, pole: new THREE.Vector3(0.6, -0.8, -0.6), curl: grip },
-    L: { palm: Lp, f: Lf, t: Lt, pole: new THREE.Vector3(-0.6, -0.8, -0.6), curl: grip },
+  arms.guard({ off: GUARD_OFF, s: 0.65, k,
+    R: { palm: Rp, f: Rf, t: Rt, pole: new THREE.Vector3(0.45, -1.0, 0.15), curl: grip },
+    L: { palm: Lp, f: Lf, t: Lt, pole: new THREE.Vector3(-0.45, -1.0, 0.15), curl: grip },
   });
-  const o = arms.o; o.position.y += 0.006 * br + 0.003 * Math.sin(t * 6.2); o.position.x += 0.004 * Math.sin(t * 1.9) + 0.003 * mv * Math.sin(t * 21);
-  o.updateMatrixWorld(true);
 }
 // ---------- loop ----------
 let last = performance.now(), fpsA = 60;
