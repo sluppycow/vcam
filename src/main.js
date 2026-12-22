@@ -37,7 +37,7 @@ const COLORS = { black: ['Matte Black', 0x1b1c1e], ranger: ['Ranger Green', 0x4a
 const Q = G.settings.quality; const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q === 'high', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q === 'low' ? 1.25 : Q === 'med' ? 1.5 : 2)); renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.shadowMap.enabled = Q !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.shadowMap.enabled = Q !== 'low'; G.renderer = renderer; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(); G.scene = scene;
 const camera = new THREE.PerspectiveCamera(86, innerWidth / innerHeight, 0.05, 120); G.camera = camera; scene.add(camera);
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
@@ -58,7 +58,7 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
     ' col*=1.0-smoothstep(0.18,0.62,r2*1.6)*0.62;',
     ' if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0) col=vec3(0.0);',
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
-const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
+const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); }
 addEventListener('resize', resize); resize();
 
@@ -594,7 +594,7 @@ function frame(now) {
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud();
-    guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt);
+    guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt); if (G.updateBackCull) G.updateBackCull();
     for (const f of G.flick) { f.t -= dt; if (f.t <= 0) { f.off = Math.random() < f.f; f.t = f.off ? 0.03 + Math.random() * 0.12 : 0.2 + Math.random() * 3; if (f.off && Math.random() < 0.5) AU.play('buzz', { pos: f.l.position.toArray(), vol: 0.15, offset: 0.2, dur: 0.15 }); } f.l.intensity = f.off ? f.l.userData.base * 0.08 : f.l.userData.base; }
     if (G.tubes) { G.tubes[2].material.color.setScalar(G.flick[0] && G.flick[0].off ? 0.1 : 1); }
     const ph = Math.floor(G.time * 3.2) % 2; if (G.police) { if (G.police.length > 1) { G.police[0].intensity = ph ? 26 : 0; G.police[1].intensity = ph ? 0 : 26; } else { G.police[0].color.setHex(ph ? 0xff1020 : 0x1040ff); G.police[0].intensity = 22; } }
