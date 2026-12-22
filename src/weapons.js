@@ -3,6 +3,7 @@ import { G, A, raycastSolids, emit } from './state.js';
 import { AU } from './audio.js';
 import { FPViewArms } from './fpviewarms.js';
 import { GRIPS } from './grips.js';
+import { Foley } from './actorfoley.js';
 import { rigParts, actFire, actRelease, animAction, updDebris, dropMag, debrisStats, debrisStep } from './guncycle.js';
 // ---------- particles / impacts ----------
 const spr = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
@@ -178,7 +179,7 @@ export class Arsenal {
     this.lag.x += (-P.yawVel * 0.012 * lagK - this.lag.x) * Math.min(1, dt * 10); this.lag.y += (-P.pitchVel * 0.012 * lagK - this.lag.y) * Math.min(1, dt * 10);
     for (const m of GUN_MATS) m.envMapRotation.set(-P.pitch, -P.yaw, 0, 'YXZ');
     const gr = this.models[this.cur]; const UU = gr.userData; const hp = UU.hip.toArray(), ap = UU.ads.toArray(); const a = this.ads; this.lag.x = Math.max(-0.025, Math.min(0.025, this.lag.x)); this.lag.y = Math.max(-0.025, Math.min(0.025, this.lag.y));
-    const bob = sway ? P.bob : 0; const br = sway ? Math.sin(G.time * 1.4) * 0.002 : 0;
+    const bob = sway ? P.bob : 0; const br = 0; /* r22: replaced by the living figure-8 breathing in live() */
     const R = this.animReload(dt, gr); const rl = R.rot * R.tilt * 1.6; const tr = R.trem; const tx = tr ? (Math.sin(G.time * 37) + Math.sin(G.time * 23.7)) * 0.006 * tr : 0, ty = tr ? (Math.sin(G.time * 31.3) + Math.cos(G.time * 19.1)) * 0.006 * tr : 0; const eq = this.equipT / 0.45; const rlIn0 = this.rl ? Math.min(1, this.rl.t / 0.25, Math.max(0, (this.rl.dur - this.rl.t) / (d.rlHip ? 0.14 : 0.3))) : 0;
     gr.position.set(hp[0] + (ap[0] - hp[0]) * a + this.lag.x * (1 - a * 0.7) + Math.cos(P.bobPhase) * bob * 0.6 * (1 - a), hp[1] + (ap[1] - hp[1]) * a + this.lag.y * (1 - a * 0.7) - Math.abs(Math.sin(P.bobPhase)) * bob * (1 - a * 0.8) + br + rlIn0 * 0.045 - eq * 0.2 - (G.lowK || 0) * 0.13 + (P.sprinting ? -0.04 : 0) - Math.max(0, -P.pitch - 0.8) * 0.22 * (1 - a), hp[2] + (ap[2] - hp[2]) * a + this.kick * (d.shotgun ? 0.07 : 0.04) + rlIn0 * 0.09); gr.position.x += tx - rlIn0 * 0.075; gr.position.y += ty; if (d.rlHip) { gr.position.x += (d.rlHip[0] - d.hip[0]) * rlIn0; gr.position.y += (d.rlHip[1] - d.hip[1]) * rlIn0; gr.position.z += (d.rlHip[2] - d.hip[2]) * rlIn0; } this.rlIn0 = rlIn0;
     const rlc = Math.min(1, Math.abs(rl)) * (this.rl ? 1 : 0), rlIn = this.rl ? Math.min(1, this.rl.t / 0.25, Math.max(0, (this.rl.dur - this.rl.t) / 0.3)) : 0; gr.rotation.set((UU.adsPitch || 0) * a + (d.hipPitch || 0) * (1 - a) + this.kick * (d.shotgun ? 0.14 : 0.08) + rlIn * 0.08 + rlc * 0.03 + this.lag.y * 2 + (P.sprinting ? -0.5 : 0) + eq * 0.6 - (G.lowK || 0) * 0.55, this.lag.x * 2 + (P.sprinting ? 0.6 : 0) + rlIn * (d.slot === 'side' ? 0.6 : 0.38), -P.leanRoll * 0.4 - rlIn * 0.62 - rlc * 0.05 + tx * 4); if (this.rl && this.rl.empty && d.slot === 'side') { const kk = this.rl.t / this.rl.dur; const w = Math.max(0, Math.min(1, (kk - 0.76) / 0.05)) * Math.max(0, Math.min(1, (0.97 - kk) / 0.05)); gr.rotation.y -= 0.85 * w; gr.rotation.z += 0.55 * w; } // rack: gun turned right, slide top up for the overhand hand
@@ -189,9 +190,57 @@ export class Arsenal {
     // muzzle flash
     this.flashT -= dt; const on = this.flashT > 0; this.flash.visible = on;
     if (on) { const m = gr.position.clone().add(new THREE.Vector3(0, UU.sight.y - 0.025, UU.bb.min.z - 0.03)); this.flash.position.copy(m); this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar(0.18 + Math.random() * 0.12); }
+    // r22 operator living feel: breathing figure-8, adrenaline tremor, damped weight-settle, gear foley
+    this.live(dt, P, gr, a);
     this.mlight.intensity = on ? 30 : 0; this.vmLight.intensity = on ? 6 : 0; if (on) { G.camera.getWorldPosition(this.mlight.position); this.mlight.position.addScaledVector(G.camera.getWorldDirection(DUMMY), 0.6); }
     this.vmLight.position.set(0, 0, -0.6);
     updDebris(dt);
+  }
+  // r22: natural idle breathing (figure-8 sway) on the weapon + FP arms, deeper and with a subtle adrenaline micro-tremor
+  // after sprinting / taking damage / low HP (steadier, still present, in ADS); damped-spring weight settle after reload, swap,
+  // crouch/stand, lean and sprint stop; procedural gear foley on those same transitions. Skipped entirely during the knife grab.
+  live(dt, P, gr, a) {
+    const t = G.time; dt = Math.min(dt, 0.05); const LV = this.lv || (this.lv = { ph: Math.random() * 6, adr: 0, sprintT: 0, sp: { x: 0, y: 0, p: 0 }, sv: { x: 0, y: 0, p: 0 }, prev: null, hx: 0, hy: 0, heavyT: 0, adsW: false });
+    if (G.struggle || G.guardOn) { LV.prev = null; return; }
+    const hp = P.hp ?? 100; const cr = !!P.crouching, ln = (P.lean || 0) > 0.5 ? 1 : (P.lean || 0) < -0.5 ? -1 : 0, spr = !!P.sprinting, rl = !!this.rl, ad = a > 0.5;
+    if (spr) LV.sprintT += dt; 
+    // adrenaline: builds while sprinting, spikes on damage / low HP, decays over a few seconds
+    let adrT = 0; if (LV.sprintT > 1.2) adrT = Math.min(1, (LV.sprintT - 1.2) / 2.5) * 0.8; if (hp < 45) adrT = Math.max(adrT, 0.45 + (45 - hp) / 45 * 0.4);
+    if (LV.prev && hp < LV.prev.hp - 0.5) { LV.adr = Math.min(1, LV.adr + 0.55); LV.hitAt = t; }
+    LV.adr += (adrT - LV.adr) * Math.min(1, dt * (adrT > LV.adr ? 2.5 : 0.35));
+    const adr = LV.adr;
+    // breathing: ~14 breaths/min at rest, up to ~24 under adrenaline; figure-8 (x at breath rate, y at twice the rate)
+    const rate = 1.45 + adr * 1.05; LV.ph += dt * rate; const amp = (1 + adr * 0.9) * (1 - a * 0.62) * (G.settings.sway === false ? 0.6 : 1);
+    const bx = Math.sin(LV.ph) * 0.0017 * amp, by = Math.sin(LV.ph * 2 + 0.6) * 0.0013 * amp;
+    const bp = Math.sin(LV.ph + 0.4) * 0.0035 * amp, broll = Math.sin(LV.ph * 0.5 + 1.1) * 0.0025 * amp;
+    // adrenaline micro-tremor: two incommensurate fast sines, smoothed; calmer while holding ADS
+    const trA = adr * 0.00055 * (1 - a * 0.55); const hx = (Math.sin(t * 29.3) + 0.6 * Math.sin(t * 41.7 + 1.3)) * trA, hy = (Math.sin(t * 33.1 + 0.5) + 0.6 * Math.sin(t * 24.9)) * trA;
+    LV.hx += (hx - LV.hx) * Math.min(1, dt * 30); LV.hy += (hy - LV.hy) * Math.min(1, dt * 30);
+    // transitions -> spring impulses (velocity kicks) + foley
+    const pv = LV.prev; const imp = (x, y, p) => { LV.sv.x += x; LV.sv.y += y; LV.sv.p += p; };
+    if (pv) {
+      if (pv.rl && !rl) { imp(0.01, -0.07, -0.35); Foley.play('reloadEnd', { vol: 0.8, gap: 0.3 }); }
+      if (pv.cur !== this.cur) { imp(0.0, -0.05, 0.25); }
+      if (pv.eq && !this.equipT && pv.cur === this.cur && t - (LV.swapAt ?? -9) > 0.2) { imp(-0.012, -0.05, -0.3); }
+      if (pv.cr !== cr) { imp(0, cr ? -0.075 : 0.06, cr ? 0.22 : -0.18); Foley.play(cr ? 'crouch' : 'stand', { vol: 0.85, gap: 0.25 }); }
+      if (pv.ln !== ln) { imp(ln > pv.ln ? -0.03 : 0.03, -0.012, 0); Foley.play('lean', { vol: 0.7, gap: 0.3 }); }
+      if (pv.spr && !spr) { imp(0, -0.06, 0.3); }
+      if (!pv.ad && ad) { imp(0, -0.018, -0.12); Foley.play('adsin', { vol: 0.8, gap: 0.25 }); }
+      if (pv.ad && !ad) { imp(0, -0.012, 0.08); Foley.play('adsout', { vol: 0.7, gap: 0.25 }); }
+      if (pv.cur !== this.cur) { LV.swapAt = t; Foley.play('swap', { vol: 0.8, gap: 0.25, delay: 0.12 }); }
+    }
+    if (!spr && pv && pv.spr) { if (LV.sprintT > 3.2) { Foley.play('heavy', { vol: 0.9, k: Math.min(1, LV.sprintT / 7), gap: 4 }); LV.heavyT = t; } LV.sprintT = 0; }
+    if (hp < 35 && !P.dead && t - LV.heavyT > 5.5 && t - (LV.hitAt ?? -9) > 1.5) { LV.heavyT = t; Foley.play('heavy', { vol: 0.8, k: 0.6 }); }
+    LV.prev = { hp, cr, ln, spr, rl, ad, cur: this.cur, eq: this.equipT > 0 };
+    // damped spring (under-damped: one soft overshoot, like steel settling in the hands)
+    const w = 15, z = 0.42; for (const k of ['x', 'y', 'p']) { const acc = -w * w * LV.sp[k] - 2 * z * w * LV.sv[k]; LV.sv[k] += acc * dt; LV.sp[k] += LV.sv[k] * dt; }
+    const cl = (v, m) => Math.max(-m, Math.min(m, v));
+    const sx = cl(LV.sp.x, 0.006), sy = cl(LV.sp.y, 0.009), sp = cl(LV.sp.p, 0.03);
+    gr.position.x += bx + LV.hx + sx * (1 - a * 0.5); gr.position.y += by - 0.002 + LV.hy + sy * (1 - a * 0.5); /* -0.002 recentres the old single-sine breath this replaces */
+    gr.rotation.x += bp + sp * (1 - a * 0.5); gr.rotation.z += broll + LV.hx * 1.5;
+    // (the FP arms are IK-solved onto the gun's grips every frame, so they ride the same breathing / settle motion as the weapon)
+    const ao = this.arms && this.arms.o; if (ao && !G.guardOn) { ao.position.y += Math.sin(LV.ph - 0.3) * 0.0016 * amp; }
+    this.lvDbg = { adr: +adr.toFixed(3), bx: +bx.toFixed(5), by: +by.toFixed(5), sx: +sx.toFixed(5), sy: +sy.toFixed(5), ph: +LV.ph.toFixed(3) };
   }
   debris() { return debrisStats(); }
   debrisStep(t) { debrisStep(t); }

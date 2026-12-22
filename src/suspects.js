@@ -4,6 +4,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, collide, losClear, litAt, emit } from './state.js';
 import { AU } from './audio.js';
 import { fx } from './weapons.js';
+import { Foley } from './actorfoley.js';
 const V = () => new THREE.Vector3(); const _a = V(), _b = V(), _c = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // Character outlines were a game-y highlight (red/yellow/green hulls). They read as cartoony, so they are off; the HUD tags (ARMED SUSPECT / SUSPECT COMPLIANT / HOSTAGE) carry the info.
 const OUTLINES = false;
@@ -322,6 +323,47 @@ function armDetailShader(m, kind) {
   const pk = prevKey ? prevKey.call(m) : '';
   m.customProgramCacheKey = () => pk + '|armDetail20_' + kind; m.needsUpdate = true;
 }
+// r22 living animation helpers: rotate a bone by a WORLD-space axis (so it works whatever the bone's local axes are)
+const _lv1 = new THREE.Quaternion(), _lv2 = new THREE.Quaternion(), _lv3 = new THREE.Quaternion();
+const AX_UP = new THREE.Vector3(0, 1, 0);
+function rotW(bone, axisW, ang) { if (!bone || !ang) return; bone.parent.getWorldQuaternion(_lv1); _lv2.copy(_lv1).invert(); _lv3.setFromAxisAngle(axisW, ang); bone.quaternion.premultiply(_lv2.multiply(_lv3).multiply(_lv1)); bone.updateWorldMatrix(false, true); }
+function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+// additive living layer shared by robbers and hostages. Runs after the mixer + gameplay poses, never during the knife grab.
+function liveLayer(P_, dt, P, o) {
+  const B = P_.B; if (!B.spine_03 || P_.dead) return; const L = P_.lv || (P_.lv = { ph: Math.random() * 6.28, t: Math.random() * 10, gT: 2 + Math.random() * 4, gY: 0, gYv: 0, gP: 0, gPv: 0, gGoal: 0, gGoalP: 0, hold: 0, wPh: Math.random() * 6.28, fl: 0, wasAlert: false, rk: 0, shots: 0, stepAcc: 0, knee: false, hT: 3 + Math.random() * 5 });
+  const t = G.time; L.t += dt;
+  const f = P_.fwd(); const rt = V().set(Math.cos(P_.yaw), 0, -Math.sin(P_.yaw));
+  // breathing: chest rises and the shoulders ride with it
+  const rate = o.rate, br = Math.sin(t * rate + L.ph) * 0.72 + Math.sin(t * rate * 2 + L.ph * 1.7) * 0.28;
+  const s2 = B.spine_02, s3 = B.spine_03;
+  rotW(s2, rt, -o.breath * 0.55 * br); rotW(s3, rt, -o.breath * 0.45 * br);
+  if (s3) { const wp = s3.getWorldPosition(new THREE.Vector3()); wp.y += o.lift * br; s3.position.copy(s3.parent.worldToLocal(wp)); s3.updateWorldMatrix(false, true); }
+  for (const sd of ['r', 'l']) { const cl = P_.model.getObjectByName('clavicle_' + sd); if (cl) rotW(cl, f, (sd === 'r' ? -1 : 1) * o.shoulder * br); }
+  // weight shift: slow lateral sway of the torso (standing only)
+  if (o.weight) { L.wPh += dt * 0.55; const w = Math.sin(L.wPh + L.ph) * 0.6 + Math.sin(L.wPh * 0.37 + 1.0) * 0.4; rotW(s2, f, w * o.weight); if (B.pelvis) rotW(B.pelvis, AX_UP, w * o.weight * 0.6); }
+  // head glances: smooth ease toward a new look direction, hold, then back or onward; per-person timers so nobody syncs
+  L.gT -= dt;
+  if (L.gT <= 0) {
+    if (L.hold > 0 && Math.random() < 0.45) { L.gGoal = 0; L.gGoalP = 0; L.hold = 0; }
+    else { let gy = (Math.random() < 0.5 ? -1 : 1) * o.glance * (0.55 + 0.45 * Math.random()); /* clear glances, not tiny twitches around centre */
+      if (o.lookAt && Math.random() < o.lookChance) { const to = V().subVectors(o.lookAt, P_.pos); const ty = Math.atan2(to.x, to.z) - P_.yaw; gy = Math.max(-o.glance * 1.25, Math.min(o.glance * 1.25, Math.atan2(Math.sin(ty), Math.cos(ty)))); }
+      L.gGoal = gy; L.gGoalP = (Math.random() - 0.35) * o.glance * 0.25; L.hold = 1; }
+    L.gT = o.gMin + Math.random() * (o.gMax - o.gMin); }
+  const k = 1 - Math.exp(-dt * o.gSpeed); L.gYv = (L.gGoal - L.gY) * k * 3.2; L.gY += (L.gGoal - L.gY) * k; L.gP += (L.gGoalP - L.gP) * k;
+  const nk = B.neck_01, hd = B.head;
+  rotW(nk, AX_UP, L.gY * 0.35); rotW(hd, AX_UP, L.gY * 0.65); rotW(hd, rt, L.gP + br * o.headBob);
+  // trembling (anxious hostages / surrendered): small fast shoulder + hand shake, irregular
+  if (o.trem) { const tr = (Math.sin(t * 27 + L.ph) * 0.6 + Math.sin(t * 38.3 + L.ph * 2) * 0.4) * o.trem * (0.6 + 0.4 * Math.sin(t * 0.9 + L.ph));
+    for (const sd of ['r', 'l']) { const cl = P_.model.getObjectByName('clavicle_' + sd); if (cl) rotW(cl, f, tr); const ua = B['upperarm_' + sd]; if (ua) rotW(ua, rt, tr * 0.7); } }
+  // alert flinch: shoulders snap up and head pulls back briefly when first spotting the player
+  if (L.fl > 0) { L.fl = Math.max(0, L.fl - dt); const e = Math.sin(Math.min(1, (0.55 - L.fl) / 0.55) * Math.PI);
+    for (const sd of ['r', 'l']) { const cl = P_.model.getObjectByName('clavicle_' + sd); if (cl) rotW(cl, f, (sd === 'r' ? -1 : 1) * 0.09 * e); }
+    rotW(s3, rt, 0.05 * e); rotW(hd, rt, -0.07 * e); }
+  // firing recoil: torso and shoulders rock back and recover
+  if (L.rk > 0) { L.rk = Math.max(0, L.rk - dt * 5.5); const e = L.rk * L.rk; rotW(s3, rt, 0.06 * e); rotW(hd, rt, 0.035 * e);
+    for (const sd of ['r', 'l']) { const ua = B['upperarm_' + sd]; if (ua) rotW(ua, rt, 0.05 * e); } }
+  P_.model.updateMatrixWorld(true);
+}
 const PERS = ['compliant', 'wavering', 'wavering', 'aggressive'];
 export class Robber extends Person {
   constructor(model, x, z, yaw, room) {
@@ -538,12 +580,39 @@ export class Robber extends Person {
     if (!this.dead && G.struggle && G.struggle.r === this) { this.poseGrab(G.struggle); }
     else if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }
     else if (!this.dead) { if (false) this.poseCuffed(); else if (this.alert && this.armed && this.stun <= 0 && !this.hitT) this.poseAim(this.aimTarget()); }
+    if (!this.dead && !(G.struggle && G.struggle.r === this)) this.liveRobber(dt, P);
     // mask & gun follow bones
     if (this.B.head && !this.fitMask) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
     if (this.vest && this.B.spine_03 && this.B.pelvis) { const sp = this.B.spine_03.getWorldPosition(V()); const up = V().subVectors(sp, this.B.pelvis.getWorldPosition(V())).normalize(); let f = this.fwd(); f = V().copy(f).addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); const rr = V().crossVectors(up, f).normalize(); this.vest.position.copy(sp).addScaledVector(up, -0.06).addScaledVector(f, 0.025); this.vest.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr, up, f)); }
     if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
     else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
+    if (this._lrSway && this.gun && this.armed) { const [a1, a2, a3, a4] = this._lrSway; this.gun.position.y += a1; this.gun.rotation.x += a2; this.gun.rotation.z += a3; void a4; }
     this.syncHB();
+  }
+  // r22: robbers stay alive-looking: breathing, nervous glances, weight shift, low-ready sway, alert flinch, recoil, gear foley
+  liveRobber(dt, P) {
+    const L = this.lv || (this.lv = null); const kneel = !!(this.surrendered || this.cuffed);
+    const moving = /Walk|Jog/.test(this.curName || '');
+    if (this.alert && !(L && L.wasAlert)) { if (L) L.fl = 0.55; else this._pendFl = true; }
+    const o = kneel
+      ? (this.cuffed ? { rate: 1.9, breath: 0.018, lift: 0.004, shoulder: 0.02, weight: 0, glance: 0.45, lookAt: P.pos, lookChance: 0.35, gMin: 3.5, gMax: 7, gSpeed: 1.6, headBob: 0.004, trem: 0.004 }
+        : { rate: 2.7, breath: 0.03, lift: 0.006, shoulder: 0.035, weight: 0, glance: 0.6, lookAt: P.pos, lookChance: 0.5, gMin: 1.8, gMax: 4, gSpeed: 2.0, headBob: 0.006, trem: 0.012 })
+      : this.alert ? { rate: 2.6, breath: 0.024, lift: 0.005, shoulder: 0.03, weight: moving ? 0 : 0.012, glance: 0.12, gMin: 2, gMax: 4, gSpeed: 3, headBob: 0.004, trem: 0 }
+        : { rate: 1.75, breath: 0.026, lift: 0.005, shoulder: 0.032, weight: moving ? 0.006 : 0.02, glance: this.suspicious ? 0.35 : 0.6, lookAt: this.suspicious ? this.lastKnown : null, lookChance: 0.5, gMin: this.suspicious ? 1.2 : 2.2, gMax: this.suspicious ? 2.6 : 5.0, gSpeed: 2.2, headBob: 0.005, trem: 0 };
+    // idle: suspicious robbers glance toward what they heard; otherwise scan around
+    liveLayer(this, dt, P, o);
+    const LV = this.lv; if (this._pendFl) { LV.fl = 0.55; this._pendFl = false; }
+    LV.wasAlert = !!this.alert;
+    // low-ready weapon micro-sway while not aiming (armed, standing, idle/patrol)
+    if (!kneel && this.armed && !(this.alert && this.stun <= 0 && !this.hitT) && this.gun) { const tt = G.time + LV.ph; this._lrSway = [Math.sin(tt * 1.7) * 0.004 + Math.sin(tt * 0.6) * 0.003, Math.sin(tt * 1.3 + 0.7) * 0.02, Math.sin(tt * 0.8) * 0.015]; } else this._lrSway = null;
+    // recoil kick on firing
+    const sf = this.shotsFired || 0; if (sf > LV.shots) { LV.rk = 1; } LV.shots = sf;
+    // foley: gear rustle + quicker steps when jogging / lunging; cloth + knee thuds when dropping to kneel on surrender
+    const jog = /Jog/.test(this.curName || '');
+    if ((jog || moving) && !kneel) { LV.stepAcc -= dt; if (LV.stepAcc <= 0) { LV.stepAcc = jog ? 0.36 : 0.62; const pos = [this.pos.x, 0.9, this.pos.z]; Foley.play('rgear', { pos, vol: jog ? 0.55 : 0.3, id: this.id }); if (jog) Foley.play('rstep', { pos: [this.pos.x, 0.1, this.pos.z], vol: 0.6 }); } }
+    if (kneel && !LV.knee) { LV.knee = true; Foley.play('rkneel', { pos: [this.pos.x, 0.5, this.pos.z], vol: 0.8 }); }
+    if (!kneel) LV.knee = false;
+    if (this.knifeHostile && !LV.lunged) { LV.lunged = true; Foley.play('rlunge', { pos: [this.pos.x, 1.0, this.pos.z], vol: 0.8 }); }
   }
   shotClear(P) { const mp = this.gun.position.clone(); const e = G.camera.getWorldPosition(V()); if (losClear(mp, e)) return true; const c = V().copy(e); c.y -= 0.4; return losClear(mp, c); }
   shoot(P, d) {
@@ -560,8 +629,13 @@ export class Hostage extends Person {
   constructor(model, x, z, yaw, pose) { super('hostage', model, x, z, yaw); this.female = /woman/.test(model); this.secured = false; this.pose = pose; this.whT = 2 + Math.random() * 4; this.play(pose === 'kneel' ? 'Cower_Loop' : 'Idle_Scared_Loop', { fade: 0 }); this.mixer.update(Math.random() * 2); }
   onHit() { G.stats.hostageHit++; window.UI && UI.warn('HOSTAGE HIT — HOLD FIRE!', 'red'); }
   secure() { this.secured = true; this.omat.color.set(0x60ffa0); G.stats.rescued++; const line = ['Thank you, thank you...', 'Oh God... okay. Okay.', 'Please get me out of here!'][Math.random() * 3 | 0]; window.UI && UI.sub('HOSTAGE: "' + line + '"', 2.5); AU.speak(line, { rate: 1.1, pitch: this.female ? 1.3 : 1, male: !this.female }); this.play('Crouch_Idle_Loop', { fade: 0.6 }); }
+  // r22: hostages breathe anxiously (faster, deeper), shiver in the shoulders and raised hands, and glance nervously around
+  liveHostage(dt, P) { if (this.dead) return; const cower = this.pose === 'kneel' && !this.secured;
+    const o = this.secured ? { rate: 2.0, breath: 0.02, lift: 0.004, shoulder: 0.025, weight: 0, glance: 0.4, lookAt: P.pos, lookChance: 0.4, gMin: 3, gMax: 6, gSpeed: 1.6, headBob: 0.004, trem: 0.004 }
+      : { rate: cower ? 3.0 : 2.8, breath: 0.034, lift: 0.007, shoulder: 0.04, weight: 0, glance: 0.55, lookAt: P.pos, lookChance: 0.45, gMin: 1.6, gMax: 3.6, gSpeed: 2.2, headBob: 0.006, trem: 0.011 };
+    liveLayer(this, dt, P, o); }
   update(dt, P) { if (!this.dead) { this.whT -= dt; if (this.whT <= 0 && !this.secured) { this.whT = 4 + Math.random() * 6; AU.play(Math.random() < 0.5 ? (this.female ? 'fd_whimper_f' : 'fd_whimper_m') : 'fd_breath_m', { pos: this.headPos().toArray(), vol: 0.5 }); } }
-    this.baseUpdate(dt); if (!this.dead && this.secured) this.poseHandsUp(0.5); else if (!this.dead && this.pose === 'handsup') this.poseHandsUp(); this.syncHB(); }
+    this.baseUpdate(dt); if (!this.dead && this.secured) this.poseHandsUp(0.5); else if (!this.dead && this.pose === 'handsup') this.poseHandsUp(); this.liveHostage(dt, P); this.syncHB(); }
 }
 const ROB_SPOTS = { store: [[-1.1, -1.5, 0], [2.3, 1.8, 3], [6.8, -4.6, 0.8], [-8.3, -1.6, 1.6], [7.8, 2.6, -1.6]], hall: [[5, -7.3, -1.5], [-4.5, -7.3, 1.5]], storage: [[-1.8, -12.2, 0], [1.8, -10.0, -2]], cooler: [[8.4, -13.0, -0.7], [5.0, -12.6, 0.5]], office: [[-4.6, -13.0, -0.6], [-8.7, -9.6, 2.4]] };
 const HOS_SPOTS = [[-5.3, -12.2, 0, 'kneel'], [1.4, -13.0, 0.3, 'kneel'], [5.2, -4.0, 2.4, 'handsup'], [8.2, -10.0, -1.5, 'kneel']];

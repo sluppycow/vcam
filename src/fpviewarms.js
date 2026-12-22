@@ -122,7 +122,7 @@ export class FPViewArms {
       if (any) { si.needsUpdate = true; sw.needsUpdate = true; m.bind(new THREE.Skeleton(bones, inv), m.bindMatrix); } });
     this.chain = ['clavicleL', 'clavicleR', 'deltoidL', 'deltoidR', 'upper_armL', 'forearmL', 'handL', 'upper_armR', 'forearmR', 'handR'].map((x) => B[x]).filter(Boolean);
   }
-  solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain); { const sh = this.shoulderIn || 0, so = this.shOff; for (const s2 of ['R', 'L']) { const u2 = B['upper_arm' + s2]; if (u2 && u2.userData.rp) { u2.position.copy(u2.userData.rp); u2.updateMatrixWorld(true); } } if (sh || so) { const vs = this.o.parent; for (const s of ['R', 'L']) { const ua = B['upper_arm' + s]; if (!ua) continue; if (!ua.userData.rp) ua.userData.rp = ua.position.clone(); ua.position.copy(ua.userData.rp); ua.updateMatrixWorld(true); const pw = ua.getWorldPosition(new THREE.Vector3()); const lc = vs.worldToLocal(pw.clone()); lc.x -= Math.sign(lc.x) * sh; const o3 = so && so[s]; if (o3) { lc.x += o3[0]; lc.y += o3[1]; lc.z += o3[2]; } const nw = vs.localToWorld(lc); ua.position.add(ua.parent.worldToLocal(nw).sub(ua.parent.worldToLocal(pw.clone()))); ua.updateMatrixWorld(true); } } }
+  solve(gr) { const U = gr.userData, B = this.B; if (!U.rh || !U.lh) return; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain); this.liveShoulders(); { const sh = this.shoulderIn || 0, so = this.shOff; for (const s2 of ['R', 'L']) { const u2 = B['upper_arm' + s2]; if (u2 && u2.userData.rp) { u2.position.copy(u2.userData.rp); u2.updateMatrixWorld(true); } } if (sh || so) { const vs = this.o.parent; for (const s of ['R', 'L']) { const ua = B['upper_arm' + s]; if (!ua) continue; if (!ua.userData.rp) ua.userData.rp = ua.position.clone(); ua.position.copy(ua.userData.rp); ua.updateMatrixWorld(true); const pw = ua.getWorldPosition(new THREE.Vector3()); const lc = vs.worldToLocal(pw.clone()); lc.x -= Math.sign(lc.x) * sh; const o3 = so && so[s]; if (o3) { lc.x += o3[0]; lc.y += o3[1]; lc.z += o3[2]; } const nw = vs.localToWorld(lc); ua.position.add(ua.parent.worldToLocal(nw).sub(ua.parent.worldToLocal(pw.clone()))); ua.updateMatrixWorld(true); } } }
     const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const W = (v) => v.clone().applyQuaternion(gq).normalize(); const WP = (o) => o.getWorldPosition(new THREE.Vector3());
     const LF = THREE.MathUtils.degToRad(65), LD = THREE.MathUtils.degToRad(this.LDdeg || 30); this.wrist = this.wrist || {};
     // wrist angles measured on the real bones: forearm line vs hand line (wrist -> middle knuckle), split into flexion/extension and radial/ulnar deviation
@@ -172,7 +172,7 @@ export class FPViewArms {
   updElbow() { if (!this.elb) return; for (const s in this.elb) { const fa = this.B['forearm' + s], hb = this.elb[s]; hb.quaternion.copy(fa.userData.rest || fa.quaternion).slerp(fa.quaternion, 0.5); hb.updateMatrixWorld(true); } }
   twAxW(s) { const fa = this.B['forearm' + s]; return this.twAx[s].clone().applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion())); }
   setTwist(s, tw) { const tl = this.twB && this.twB[s]; if (!tl) return; for (const b of tl) { b.quaternion.setFromAxisAngle(this.twAx[s], tw / 3); } tl[0].updateMatrixWorld(true); }
-  solveGrip(gr, G, opt = {}) { const U = gr.userData, B = this.B; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain);
+  solveGrip(gr, G, opt = {}) { const U = gr.userData, B = this.B; gr.updateMatrixWorld(true); this.o.updateMatrixWorld(true); resetBones(this.chain); this.liveShoulders();
     { const sh = this.shoulderIn || 0, so = this.shOff; for (const s2 of ['R', 'L']) { const u2 = B['upper_arm' + s2]; if (u2 && u2.userData.rp) { u2.position.copy(u2.userData.rp); u2.updateMatrixWorld(true); } } if (sh || so) { const vs = this.o.parent; for (const s of ['R', 'L']) { const ua = B['upper_arm' + s]; if (!ua) continue; if (!ua.userData.rp) ua.userData.rp = ua.position.clone(); ua.position.copy(ua.userData.rp); ua.updateMatrixWorld(true); const pw = ua.getWorldPosition(new THREE.Vector3()); const lc = vs.worldToLocal(pw.clone()); lc.x -= Math.sign(lc.x) * sh; const o3 = so && so[s]; if (o3) { lc.x += o3[0]; lc.y += o3[1]; lc.z += o3[2]; } const nw = vs.localToWorld(lc); ua.position.add(ua.parent.worldToLocal(nw).sub(ua.parent.worldToLocal(pw.clone()))); ua.updateMatrixWorld(true); } } }
     const gq = gr.getWorldQuaternion(new THREE.Quaternion()); const WP = (o) => o.getWorldPosition(new THREE.Vector3());
     const LF = THREE.MathUtils.degToRad(65), LD = THREE.MathUtils.degToRad(this.LDdeg || 30); this.wrist = this.wrist || {}; this.twRef = this.twRef || {};
@@ -206,6 +206,15 @@ export class FPViewArms {
       const A3 = angs(pos.clone().sub(WP(fa)).normalize(), hd, nW); const dg = (r) => +THREE.MathUtils.radToDeg(r).toFixed(1); this.wrist[s] = { flex: dg(A3.flex), dev: dg(A3.dev), over: +over(A3).toFixed(2), gap: +(WP(end).distanceTo(pos) * 1000).toFixed(1) }; } this.updElbow();
   }
 
+  // r22: living shoulders. The arms are IK-solved onto the gun, so a small clavicle lift/roll with the breath and a faint
+  // adrenaline tremor changes the shoulder/elbow line without moving the hands off the grips. Called right after resetBones,
+  // so it never accumulates; the knife-grab guard() pose is untouched.
+  liveShoulders() { const B = this.B, W = window.VCAM && VCAM.W; const t = (W && W.lv && W.lv.ph) || 0; const adr = (W && W.lv && W.lv.adr) || 0;
+    const br = Math.sin(t - 0.3); let any = false;
+    for (const s of ['R', 'L']) { const cl = B['clavicle' + s]; if (!cl) continue; const sg = s === 'R' ? 1 : -1;
+      const trem = adr * 0.004 * Math.sin(performance.now() * 0.031 + sg);
+      cl.rotateZ(sg * (0.012 * br + trem)); cl.rotateX(-0.006 * br); any = true; }
+    if (any) this.o.updateMatrixWorld(true); }
   // r20 grab: defensive arms during the knife struggle. Targets are in viewmodel space (camera-local, scaled for the vm FOV).
   // Each hand: palm target, finger direction f, knuckle line t (pinky->index), elbow pole.
   guard(Hd) { const B = this.B, o = this.o;
