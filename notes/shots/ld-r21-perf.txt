@@ -1,0 +1,21 @@
+r21 gas station iPhone LOW speed pass - alternated before/after benchmark
+device: 844x390, iPhone Safari UA, touch, DPR 3, default LOW (?q=low&touch=1); headless Chrome + SwiftShader (software GL, so absolute ms are slow; compare relatively)
+before = main 8ba887a (/workspace/vcam, :8896); after = r21-perf (/workspace/vcam-r21-perf, :8951); 60 frames per view
+Mon Dec 21 21:33:34 PST 2026
+RUN before-run1 {"forward":{"avgMs":525.8,"medMs":518.7,"p90Ms":542.1,"calls":583,"tris":1327297,"pointLights":23},"aisle":{"avgMs":672.8,"medMs":670.5,"p90Ms":696.5,"calls":536,"tris":1274149,"pointLights":23},"lookdown":{"avgMs":325.7,"medMs":325.3,"p90Ms":338.8,"calls":169,"tris":391346,"pointLights":23},"outside":{"avgMs":214,"medMs":213.3,"p90Ms":224.6,"calls":323,"tris":428591,"pointLights":23},"programs":56,"rendererPrograms":null,"canvas":[1055,487],"pixelRatio":1.25,"errors":0}
+RUN after-run1 {"forward":{"avgMs":405.3,"medMs":391.7,"p90Ms":464.2,"calls":266,"tris":445319,"pointLights":15},"aisle":{"avgMs":480.8,"medMs":477.9,"p90Ms":498.4,"calls":219,"tris":392171,"pointLights":15},"lookdown":{"avgMs":258.9,"medMs":260.4,"p90Ms":270,"calls":118,"tris":187814,"pointLights":15},"outside":{"avgMs":176.3,"medMs":174.9,"p90Ms":183.4,"calls":273,"tris":225061,"pointLights":15},"programs":136,"rendererPrograms":135,"canvas":[1055,487],"pixelRatio":1.25,"errors":0}
+RUN before-run2 {"forward":{"avgMs":577.3,"medMs":567.1,"p90Ms":620.1,"calls":599,"tris":1495117,"pointLights":23},"aisle":{"avgMs":702.1,"medMs":698,"p90Ms":739.1,"calls":546,"tris":1419965,"pointLights":23},"lookdown":{"avgMs":333.8,"medMs":331.4,"p90Ms":342.2,"calls":179,"tris":420390,"pointLights":23},"outside":{"avgMs":218.9,"medMs":215,"p90Ms":224.8,"calls":333,"tris":457635,"pointLights":23},"programs":57,"rendererPrograms":null,"canvas":[1055,487],"pixelRatio":1.25,"errors":0}
+RUN after-run2 {"forward":{"avgMs":412.8,"medMs":402.5,"p90Ms":445.7,"calls":265,"tris":436469,"pointLights":15},"aisle":{"avgMs":494.4,"medMs":493,"p90Ms":513.3,"calls":218,"tris":383321,"pointLights":15},"lookdown":{"avgMs":265.6,"medMs":261.1,"p90Ms":274.8,"calls":118,"tris":184318,"pointLights":15},"outside":{"avgMs":175.9,"medMs":174.7,"p90Ms":185.7,"calls":279,"tris":243569,"pointLights":15},"programs":136,"rendererPrograms":135,"canvas":[1055,487],"pixelRatio":1.25,"errors":0}
+
+Summary (median frame ms, before -> after):
+  forward : run1 518.7 -> 391.7 (-24%), run2 567.1 -> 402.5 (-29%)
+  aisle   : run1 670.5 -> 477.9 (-29%), run2 698.0 -> 493.0 (-29%)
+  lookdown: run1 325.3 -> 260.4 (-20%), run2 331.4 -> 261.1 (-21%)
+  outside : run1 213.3 -> 174.9 (-18%), run2 215.0 -> 174.7 (-19%)
+Deterministic GPU stats (store side, backroom door shut):
+  draw calls/frame : forward 583-599 -> 265-266, aisle 536-546 -> 218-219, lookdown 169-179 -> 118, outside 323-333 -> 273-279
+  triangles/frame  : forward 1.33-1.50M -> 0.44M, aisle 1.27-1.42M -> 0.38-0.39M, lookdown 0.39-0.42M -> 0.18M, outside 0.43-0.46M -> 0.23-0.24M
+  active PointLights: 23 -> 15 (8 back-room lights off while on the store side)
+  GL programs created: 56-57 -> 136 (after pre-compiles both light-count variants behind the loading screen)
+  canvas 1055x487 both (pixelRatio 1.25 cap on LOW, DPR 3) - unchanged
+Back-room restore check (after): door peek/open, hallway, storage, office -> 23 point lights, 79/79 back items visible, back people visible; back in store with door shut -> 15 lights, items hidden again. 0 console errors.

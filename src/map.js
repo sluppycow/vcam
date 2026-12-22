@@ -4,6 +4,7 @@ import { Door } from './doors.js';
 import { AU } from './audio.js';
 import { buildPoliceSUV, drivePoliceLights } from './vehicles.js';
 import { buildGasDetail } from './gasdetail.js';
+import { buildBackCull, setupBackLightCull } from './gascull.js';
 const S = () => G.scene;
 function canvasTex(w, h, draw, rep = [1, 1], srgb = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 export function box(w, h, d, mat, x, y, z, { solid = true, col = true, ry = 0, cast = false, parent = null } = {}) {
@@ -166,6 +167,8 @@ export function buildMap(q) {
   G.soundSpots = [['buzz', [-4, 2.8, -0.5], 0.12], ['buzz', [3, 2.8, 2.5], 0.1], ['fs_pipe', [6.7, 2, -11.3], 0.25]];
   G.humSpots = [[[9.4, 1, -0.5], 60, 0.05], [[6.7, 2.2, -13], 50, 0.06]];
   buildGasDetail({ low, scene, lino, tileCeil, q });
+  if (low) { try { buildBackCull(scene); } catch (e) { console.error('back cull setup failed', e); } }
+  if (low && G.backCull) { try { setupBackLightCull(scene); } catch (e) { console.error('back light cull setup failed', e); } }
 }
 let _A = null; import('./state.js').then((m) => { _A = m.A; });
 function A_tex(set, m) { return _A && _A.tex[set] ? _A.tex[set][m].clone() : null; }
