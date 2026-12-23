@@ -171,8 +171,15 @@ body.touch.struggling #bMash{display:flex;animation:none}
 .mload{position:absolute;left:8px;bottom:96px;width:300px;text-align:left}
 .mload #load{margin:0 0 6px;background:rgba(255,255,255,.15)}.mload #loadMsg{text-shadow:0 1px 3px #000}
 #menu.ready .mload{display:none}
-.mmeta{position:absolute;left:8px;bottom:calc(clamp(50px,8.6vh,66px) + 12px);font:600 11px/1 var(--mono);letter-spacing:1.6px;color:rgba(240,240,234,.82);text-shadow:0 1px 3px #000;white-space:nowrap}
+.mcall{position:absolute;left:0;right:0;bottom:calc(clamp(50px,8.6vh,66px) + 8px);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 4px}
+.mmeta{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font:600 clamp(9px,1.3vh,11px)/1.2 var(--mono);letter-spacing:.7px;color:rgba(240,240,234,.86);text-shadow:0 1px 3px #000;white-space:nowrap}
 .mmeta b{color:#e8322a;font-weight:700;margin-right:4px}
+.lvlSel{flex:0 0 auto;display:inline-flex;align-items:stretch;gap:0;background:rgba(0,0,0,.58)}
+#menu.pre .lvlSel{visibility:hidden}
+.lvlSel .lv{min-height:44px;display:flex;align-items:center;justify-content:center;padding:0 clamp(7px,1.1vw,12px);font:700 clamp(10px,1.45vh,12px)/1 var(--mono);letter-spacing:1px;color:rgba(236,236,230,.78);border:1px solid rgba(240,240,234,.35);border-right:0;background:transparent;cursor:pointer;white-space:nowrap;margin:0}
+.lvlSel .lv:last-child{border-right:1px solid rgba(240,240,234,.35)}
+.lvlSel .lv:hover,.lvlSel .lv:active{background:rgba(255,255,255,.14);color:#fff}
+.lvlSel .lv.sel{background:#eeeeE6;color:#000;border-color:#eeeeE6}
 .dock{position:absolute;left:0;right:0;bottom:0;height:clamp(50px,8.6vh,66px);display:flex;align-items:stretch;border-top:1px solid rgba(240,240,234,.55);border-bottom:1px solid rgba(240,240,234,.25);background:rgba(0,0,0,.58)}
 .dk{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-right:1px solid rgba(240,240,234,.22);background:transparent;font:700 clamp(18px,2.6vh,26px)/1 var(--cond);letter-spacing:2.8px;color:#eeeee6;cursor:pointer;padding:0 4px;white-space:nowrap}
 .dk:hover,.dk:active{background:rgba(255,255,255,.12)}

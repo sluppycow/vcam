@@ -247,7 +247,12 @@ function cruiserTail() { // SUV rear is local -Z; tailpipes at local (+-0.62, 0.
   const c = G.cruiser; _p.set(0.62, 0.36, -2.75).applyMatrix4(c.matrixWorld); return _p.clone();
 }
 
+export function resetWorldLife() {
+  WL.built = false; WL.t = 0; WL.failed = false; WL.root = null; WL.cruiserPool = null; WL.cruiserBase = null; WL.ex = null; WL.dashLeds = null; WL.dashGrp = null; WL.penn = null; WL.cctv = null; WL.coolerLed = null; WL.reg = null;
+}
+
 export function updateWorldLife(dt) {
+  if (G.levelId && G.levelId !== 'gas') return;
   if (WL.failed || !G.scene || !G.player) return;
   try {
     if (!WL.built) build();

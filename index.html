@@ -33,12 +33,19 @@
   <div class="msafe">
     <i class="brk tl"></i><i class="brk tr"></i><i class="brk bl"></i><i class="brk br"></i>
     <div class="mtl">
-      <div class="kick">211 IN PROGRESS · QUIK STOP · 4TH &amp; DELMAR</div>
+      <div class="kick" id="mKick">211 IN PROGRESS · QUIK STOP · 4TH &amp; DELMAR</div>
       <h1>VCAM</h1><div class="tag">TACTICAL BODYCAM · NO MONSTERS · JUST PEOPLE WITH GUNS</div>
     </div>
     <div class="mstamp"><div class="r1"><span class="sd">●</span> STANDBY <b>VCAM</b></div><div>SF-UNIT 04 · AXON BODY 4</div><div class="r4">X60A1132 · 1080p30 · <span id="mLook">B&amp;W EDGE</span></div><div class="r4" id="mClock">STANDBY · BUFFERING</div></div>
     <div class="mload" id="mLoad"><div id="load"><i></i></div><div id="loadMsg">Loading evidence locker...</div></div>
-    <div class="mmeta"><b>●</b> CURRENT CALL · 2-11 ARMED ROBBERY · QUIK STOP 24HR · HOSTAGES INSIDE</div>
+    <div class="mcall">
+      <div class="mmeta"><b>●</b> <span id="mCall">2-11 ARMED ROBBERY · QUIK STOP 24HR · HOSTAGES INSIDE</span></div>
+      <div class="lvlSel" id="lvlSel" role="group" aria-label="Callout">
+        <button class="lv sel" data-lvl="gas">01 · QUIK STOP</button>
+        <button class="lv" data-lvl="house">02 · OAKRIDGE</button>
+        <button class="lv" data-lvl="warehouse">03 · WAREHOUSE</button>
+      </div>
+    </div>
     <div class="dock hidden" id="menuBtns">
       <button id="bPlay" class="dk go">DEPLOY<small class="k">ENTER</small></button>
       <button id="bCust" class="dk">CUSTOMIZE</button>
@@ -72,6 +79,6 @@
   <div class="row"><span>VOLUME</span><input id="sVol" type="range" min="0" max="1" step="0.05"></div>
   <div class="note" id="qNote">Graphics change reloads the game.</div>
   <div class="btns"><button id="sResume" class="mb primary">RESUME</button><button id="sQuit" class="mb">MAIN MENU</button><button id="sBack" class="mb">BACK</button></div></div></div>
-<div id="debrief" class="screen hidden"><div class="panel wide"><div class="kick">VCAM · INCIDENT DEBRIEF · CASE #211-<span id="caseNo"></span></div><h2 id="dTitle">AREA SECURE</h2><div id="dStats"></div><div class="btns"><button id="dReplay" class="mb">REPLAY</button><button id="dNext" class="mb primary">NEXT SHIFT</button><button id="dMenu" class="mb">MAIN MENU</button></div></div></div>
+<div id="debrief" class="screen hidden"><div class="panel wide"><div class="kick">VCAM · INCIDENT DEBRIEF · CASE #<span id="caseCode">211</span>-<span id="caseNo"></span> · <span id="caseLoc">QUIK STOP 24HR</span></div><h2 id="dTitle">AREA SECURE</h2><div id="dStats"></div><div class="btns"><button id="dReplay" class="mb">REPLAY</button><button id="dNext" class="mb primary">NEXT CALLOUT</button><button id="dMenu" class="mb">MAIN MENU</button></div></div></div>
 <script type="module" src="src/main.js"></script>
 </body></html>

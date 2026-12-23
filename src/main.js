@@ -11,10 +11,9 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, A, loadAssets, losClear } from './state.js';
-import { buildMap } from './map.js';
 import { Player } from './player.js';
 import { Arsenal, WEAPONS, GLOVES, UNIFORMS, fx } from './weapons.js';
-import { spawnPeople } from './suspects.js';
+import { getLevel, loadSavedLevel, saveLevel, nextLevelId, clearWorld } from './levels.js';
 import { AU } from './audio.js';
 import { IN, UI, initInput, pollKeys, lock, isTouch } from './ui.js';
 import { cloneRig, tintRig, measureHand, twoBoneIK, bonesOf } from './fparms.js';
@@ -601,8 +600,28 @@ $('custDone').onclick = () => closeCust();
   show('menuBtns', true); buildMenuStage(); $('menu').classList.remove('pre'); $('menu').classList.add('ready'); syncMenuLook(); window.VCAM.ready = true;
 })();
 // r23 menu: live 3D title background (Quik Stop forecourt + parked BearCat + the Customize operator), rendered by the main composer through the chosen look
-let worldBuilt = false, menuStage = null, menuOp = null, deploying = false;
-function buildWorld() { if (worldBuilt) return; worldBuilt = true; buildMap(Q); spawnPeople(); }
+let curLevelId = loadSavedLevel(), worldBuilt = false, builtLevelId = null, menuStage = null, menuOp = null, deploying = false;
+function syncMenuLevel() {
+  const lv = getLevel(curLevelId);
+  if ($('mKick')) $('mKick').textContent = lv.kick;
+  if ($('mCall')) $('mCall').textContent = lv.call;
+  document.querySelectorAll('.lv').forEach((b) => b.classList.toggle('sel', b.dataset.lvl === lv.id));
+}
+syncMenuLevel();
+document.querySelectorAll('.lv').forEach((b) => (b.onclick = () => {
+  if (started || deploying) return;
+  const id = b.dataset.lvl;
+  if (id === curLevelId && worldBuilt) return;
+  curLevelId = id; saveLevel(id); syncMenuLevel();
+  if (window.VCAM.ready) buildWorld(id);
+}));
+function buildWorld(levelId = curLevelId) {
+  const lv = getLevel(levelId);
+  if (worldBuilt && builtLevelId === lv.id) return;
+  if (worldBuilt) clearWorld([camera, menuStage, menuOp]);
+  G.levelId = lv.id; builtLevelId = lv.id; worldBuilt = true;
+  lv.build(Q); lv.spawnPeople();
+}
 function buildMenuStage() {
   buildWorld();
   const g = new THREE.Group(); g.position.set(-3, 0, 22.5); scene.add(g); const bc3 = buildBearCat(g, { low: Q === 'low' }); bc3.rotation.y = -Math.PI / 2;
@@ -645,12 +664,13 @@ setInterval(() => { const d = new Date(), z = (n) => String(n).padStart(2, '0');
 function start() {
   if (started) return; started = true; AU.resume(); clearMenuStage(); buildWorld(); show('menu', false); show('hud', false); $('hud').classList.remove('hidden');
   G.stats = { shots: 0, hits: 0, arrested: 0, neutralized: 0, rescued: 0, hostageHit: 0, roeViol: 0, t0: performance.now() };
-  P = new Player(1.8, 13.5, 0.05); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
+  const lv = getLevel(curLevelId);
+  P = new Player(lv.spawn[0], lv.spawn[1], lv.spawn[2]); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
   W = new Arsenal(LO); G.arsenal = W; G.fpbody = new FPBody(LO); G.brim = helmetBrim(G.vmScene, COLORS[LO.helmet][1]);
   const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); G.camBootPending = true; applyLook(); it.onDone = () => { IN.mash = 0; G.camBootPending = false; G.bootFx = 0.0001; applyLook(); }; }
   for (const [n, p, v] of G.soundSpots) AU.loop(n, p, v); for (const [p, f, v] of G.humSpots) AU.hum(p, f, v); AU.ambience();
   G.playing = true; lock(); sessionStorage.removeItem('vcam.next');
-  if (noIntro) setTimeout(() => { AU.play('mc_squelch', { vol: 0.5, offset: 0, dur: 0.5 }); const l = 'Dispatch to SF-Unit 04: 2-11 in progress, Quik Stop, 4th and Delmar. Multiple armed suspects inside, clerk possibly held. You are first on scene. Use caution.'; UI.sub('DISPATCH: "' + l + '"', 9); AU.speak(l, { rate: 1.12, pitch: 0.85 }); const st = AU.loop('mc_static', null, 0.05); setTimeout(() => { if (st) st.gain.value = 0; AU.play('radio_end', { vol: 0.4 }); }, 9000); }, 900);
+  if (noIntro) setTimeout(() => { AU.play('mc_squelch', { vol: 0.5, offset: 0, dur: 0.5 }); const l = lv.dispatch; UI.sub('DISPATCH: "' + l + '"', 9); AU.speak(l, { rate: 1.12, pitch: 0.85 }); const st = AU.loop('mc_static', null, 0.05); setTimeout(() => { if (st) st.gain.value = 0; AU.play('radio_end', { vol: 0.4 }); }, 9000); }, 900);
 }
 
 // ---------- interaction ----------
@@ -689,13 +709,17 @@ function checkEnd(dt) { if (G.ending) return; const rob = G.people.filter((p) =>
 function debrief(win) {
   G.playing = false; if (document.pointerLockElement) document.exitPointerLock(); const S = G.stats; const t = (performance.now() - S.t0) / 1000; const rob = G.people.filter((p) => p.kind === 'robber'); const hos = G.people.filter((p) => p.kind === 'hostage');
   let score = 100 - S.roeViol * 25 - S.hostageHit * 30 - hos.filter((h) => h.dead).length * 20 + S.arrested * 5 - (win ? 0 : 40); const roe = score >= 100 ? 'S — BY THE BOOK' : score >= 85 ? 'A — CLEAN' : score >= 70 ? 'B — ACCEPTABLE' : score >= 50 ? 'C — UNDER REVIEW' : 'F — SUSPENDED';
-  $('dTitle').textContent = win ? 'CODE 4 · SCENE SECURE' : (P.stabbed ? 'OFFICER DOWN · STABBED' : 'OFFICER DOWN'); $('caseNo').textContent = String(seed % 100000).padStart(5, '0');
+  const lv = getLevel(curLevelId);
+  $('dTitle').textContent = win ? 'CODE 4 · SCENE SECURE' : (P.stabbed ? 'OFFICER DOWN · STABBED' : 'OFFICER DOWN');
+  if ($('caseCode')) $('caseCode').textContent = lv.code;
+  if ($('caseLoc')) $('caseLoc').textContent = lv.name;
+  $('caseNo').textContent = String(seed % 100000).padStart(5, '0');
   const row = (a, b) => '<div>' + a + '<span class="g">' + b + '</span></div>';
   $('dStats').innerHTML = row('Suspects arrested', S.arrested + ' / ' + rob.length) + row('Suspects neutralized', S.neutralized) + row('Hostages rescued', S.rescued + ' / ' + hos.length) + row('Hostages harmed', S.hostageHit) + row('ROE violations', S.roeViol) + row('Shots fired / hits', S.shots + ' / ' + S.hits) + row('Hits taken', P.hitsTaken + ' (' + P.hp + '/20 HP)') + row('XP this shift', '+' + (S.xp || 0)) + row('Total XP', (+localStorage.getItem('vcam.xp') || 0)) + row('Time', Math.floor(t / 60) + 'm ' + String(Math.floor(t % 60)).padStart(2, '0') + 's') + row('<b>ROE RATING</b>', roe);
   show('debrief', true); show('hud', false); window.VCAM.debriefShown = true;
 }
 $('dReplay').onclick = () => { sessionStorage.setItem('vcam.next', '1'); location.reload(); };
-$('dNext').onclick = () => { sessionStorage.setItem('vcam.seed', String((seed * 7919 + 13) % 1e9)); sessionStorage.setItem('vcam.next', '1'); location.reload(); };
+$('dNext').onclick = () => { saveLevel(nextLevelId(curLevelId)); sessionStorage.setItem('vcam.seed', String((seed * 7919 + 13) % 1e9)); sessionStorage.setItem('vcam.next', '1'); location.reload(); };
 $('dMenu').onclick = () => { sessionStorage.removeItem('vcam.seed'); location.reload(); };
 // Low ready: with a compliant suspect (surrendered/cuffed robber, kneeling hostage) in front of you and close, the weapon drops out of their face
 // instead of covering them: muzzle down, gun lowered (G.lowK is read in weapons.js). Fire / ADS / reload / sprint raises it again in ~0.1 s; a fake surrender looks the same.
@@ -806,7 +830,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
-window.VCAM = { THREE, A, vmCam, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; },
+window.VCAM = { THREE, A, vmCam, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; }, get level() { return curLevelId; }, setLevel(id) { curLevelId = getLevel(id).id; saveLevel(curLevelId); syncMenuLevel(); if (!started && window.VCAM.ready) buildWorld(curLevelId); },
   tp(x, z, yaw = null, pitch = 0) { P.pos.set(x, 0, z); if (yaw !== null) P.yaw = yaw; P.pitch = pitch; },
   press(k) { IN.press.add(k); }, inspect(v) { return W && W.inspect(v); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
   doors() { return G.doors.map((d) => ({ name: d.name, a: +(d.a * 57.3).toFixed(1), locked: d.locked, state: d.state })); } };
