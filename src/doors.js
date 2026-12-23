@@ -43,4 +43,12 @@ export class Door {
     else this.a += (this.target - this.a) * Math.min(1, dt * (this.state === 'open' ? 4 : 3));
     this.pivot.rotation.y = this.base + this.a;
   }
+  applyNetSnapshot(s) {
+    if (!s) return;
+    if (typeof s.locked === 'number') this.locked = !!s.locked;
+    if (typeof s.broken === 'number') this.broken = !!s.broken;
+    if (typeof s.state === 'string') this.state = s.state;
+    if (typeof s.target === 'number') this.target = s.target;
+    if (typeof s.a === 'number' && Math.abs(s.a - this.a) > 0.35) this.a = s.a;
+  }
 }

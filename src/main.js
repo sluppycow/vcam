@@ -23,10 +23,14 @@ import { updateWorldLife } from './worldlife.js';
 import { installBWLook } from './bwpass.js';
 import { tracker } from './tracker.js'; // r23 HUD
 import { buildBearCat } from './vehicles.js';
+import { Net, defaultCallsign, saveCallsign } from './net.js';
+import { CoopAvatars } from './coop_avatars.js';
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
-const _rand = Math.random; Math.random = (() => { let s = seed >>> 0; return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
+const _rand = Math.random; let _rngS = seed >>> 0;
+function resetRng(newSeed) { seed = (+newSeed || 1) % 1e9; _rngS = seed >>> 0; }
+Math.random = () => { _rngS |= 0; _rngS = (_rngS + 0x6D2B79F5) | 0; let t = Math.imul(_rngS ^ (_rngS >>> 15), 1 | _rngS); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 // ---------- settings / loadout ----------
 const DEF_S = { sway: true, quality: 'low', sens: 1, vol: 0.9, look: 'bw' };
 G.settings = Object.assign({}, DEF_S, JSON.parse(localStorage.getItem('vcam.settings') || '{}'));
@@ -589,7 +593,7 @@ function openCust() { show('cust', true); custOpen = true; applyLook(); buildCus
   el.addEventListener('pointerdown', (e) => { pid = e.pointerId; lx = e.clientX; try { el.setPointerCapture(pid); } catch (x) {} });
   el.addEventListener('pointermove', (e) => { if (pid !== e.pointerId || !pv) return; const dx = e.clientX - lx; lx = e.clientX; if (!pv.userTurned) { pv.yaw = pv.rig.rotation.y; pv.userTurned = true; } pv.yaw += dx * 0.012; });
   const end = (e) => { if (pid === e.pointerId) pid = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
-function closeCust() { show('cust', false); custOpen = false; applyLook(); syncMenuOp(); }
+function closeCust() { show('cust', false); custOpen = false; applyLook(); syncMenuOp(); if (Net.active) Net.updateLoadout(LO); }
 $('bCust').onclick = () => openCust();
 $('custDone').onclick = () => closeCust();
 // ---------- boot ----------
@@ -648,11 +652,15 @@ function deploy() {
   const fx = $('bootFx'); fx.classList.remove('on', 'go'); void fx.offsetWidth; fx.classList.add('on');
   // Paint the black power-off frame first; start() builds the level synchronously and can stall the main thread for seconds,
   // which would otherwise swallow the whole beat before a single frame is drawn.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    show('cust', false); show('settings', false); show('controls', false); custOpen = false; applyLook(); start();
+  let ran = false;
+  const runStart = () => {
+    if (ran) return; ran = true;
+    show('cust', false); show('settings', false); show('controls', false); show('coop', false); custOpen = false; applyLook(); start();
     fx.classList.add('go'); // REC blink + fade runs from here, after the level is built
     setTimeout(() => { fx.classList.remove('on', 'go'); deploying = false; }, 440);
-  }));
+  };
+  requestAnimationFrame(() => requestAnimationFrame(runStart));
+  setTimeout(runStart, 180);
 }
 $('bPlay').onclick = () => deploy();
 $('custDeploy').onclick = () => { saveL(); deploy(); };
@@ -662,10 +670,32 @@ addEventListener('keydown', (e) => { if (e.code !== 'Enter' && e.code !== 'Numpa
   deploy(); });
 setInterval(() => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); const el = $('mClock'); if (el && !started) el.textContent = 'STANDBY · ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }, 500);
 function start() {
-  if (started) return; started = true; AU.resume(); clearMenuStage(); buildWorld(); show('menu', false); show('hud', false); $('hud').classList.remove('hidden');
+  if (started) return; started = true; AU.resume(); clearMenuStage();
+  if (Net.active && Net._deploySeed) { resetRng(Net._deploySeed); clearWorld([camera, menuStage, menuOp]); worldBuilt = false; builtLevelId = null; }
+  buildWorld(curLevelId); show('menu', false); show('coop', false); show('hud', false); $('hud').classList.remove('hidden');
   G.stats = { shots: 0, hits: 0, arrested: 0, neutralized: 0, rescued: 0, hostageHit: 0, roeViol: 0, t0: performance.now() };
   const lv = getLevel(curLevelId);
-  P = new Player(lv.spawn[0], lv.spawn[1], lv.spawn[2]); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
+  const spawns = lv.spawns || [lv.spawn];
+  const sp = Net.active ? spawns[(Net.mySlot || 0) % spawns.length] : lv.spawn;
+  G.isCoop = !!Net.active;
+  G.isCoopClient = !!(Net.active && !Net.isHost);
+  G.onPlayerShoot = Net.active ? (ev) => Net.sendShoot(ev) : null;
+  G.onFriendlyFireHit = Net.active ? (tm, dmg, part, pt, orig) => {
+    UI.warn('CHECK FIRE — ' + (tm.callsign || 'SQUADMATE'), 'red', 1.8);
+    Net.sendFriendlyFire({
+      targetId: tm.id, dmg, part,
+      hx: +pt.x.toFixed(2), hy: +pt.y.toFixed(2), hz: +pt.z.toFixed(2),
+      sx: +orig.x.toFixed(2), sy: +orig.y.toFixed(2), sz: +orig.z.toFixed(2),
+      shooterName: Net.myCallsign,
+    });
+  } : null;
+  P = new Player(sp[0], sp[1], sp[2]); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
+  if (Net.active) {
+    Net.inGame = true;
+    CoopAvatars.syncRoster(Net.roster, Net.myId, spawns);
+  } else {
+    CoopAvatars.clear();
+  }
   W = new Arsenal(LO); G.arsenal = W; G.fpbody = new FPBody(LO); G.brim = helmetBrim(G.vmScene, COLORS[LO.helmet][1]);
   const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); G.camBootPending = true; applyLook(); it.onDone = () => { IN.mash = 0; G.camBootPending = false; G.bootFx = 0.0001; applyLook(); }; }
   for (const [n, p, v] of G.soundSpots) AU.loop(n, p, v); for (const [p, f, v] of G.humSpots) AU.hum(p, f, v); AU.ambience();
@@ -682,12 +712,12 @@ function interact(dt) {
   for (const k of IN.press) { if (k === 'use') useHeld = true; if (k === 'useUp') useHeld = false; }
   const pressed = IN.press; const per = nearestPerson(); const door = nearestDoor();
   if (pressed.has('reload')) W.reload(P); if (pressed.has('w1')) W.select(0); if (pressed.has('w2')) W.select(1); if (pressed.has('swap')) W.swap(); if (pressed.has('inspect')) W.inspect();
-  yellCd -= dt; if (pressed.has('yell') && yellCd <= 0) { yellCd = 1.6; const l = ['POLICE! DROP THE WEAPON!', 'POLICE! GET ON THE GROUND! NOW!', 'DROP IT! HANDS WHERE I CAN SEE THEM!'][G.yells = ((G.yells || 0) + 1) % 3]; UI.sub('YOU: "' + l + '"', 2); AU.speak(l, { rate: 1.25, pitch: 0.75, vol: 1 }); for (const p of G.people) if (p.kind === 'robber') p.yelled(P); }
-  if (pressed.has('breach')) { const d = nearestDoor(1.8); if (d) { const r = d.kick(P); UI.warn(r === 'HOLDS' ? 'DOOR HOLDS — KICK AGAIN' : r === 'ALREADY OPEN' ? 'ALREADY OPEN' : 'BREACH! ' + d.name, 'amber', 1.2); } }
-  if (per) { UI.prompt(per.kind === 'hostage' ? 'HOLD <kbd>F</kbd> SECURE HOSTAGE' : 'HOLD <kbd>F</kbd> CUFF SUSPECT'); if (useHeld) { holdK += dt / 0.9; UI.progress(holdK, per.kind === 'hostage' ? 'SECURING...' : 'CUFFING...'); if (holdK >= 1) { holdK = 0; useHeld = false; per.kind === 'hostage' ? per.secure() : per.cuff(); UI.progress(0); UI.warn(per.kind === 'hostage' ? 'HOSTAGE SECURED' : 'SUSPECT IN CUSTODY', 'green', 1.6); } } else { holdK = 0; UI.progress(0); } }
+  yellCd -= dt; if (pressed.has('yell') && yellCd <= 0) { yellCd = 1.6; const l = ['POLICE! DROP THE WEAPON!', 'POLICE! GET ON THE GROUND! NOW!', 'DROP IT! HANDS WHERE I CAN SEE THEM!'][G.yells = ((G.yells || 0) + 1) % 3]; UI.sub('YOU: "' + l + '"', 2); AU.speak(l, { rate: 1.25, pitch: 0.75, vol: 1 }); if (G.isCoopClient) Net.sendAction({ kind: 'shout', px: +P.pos.x.toFixed(2), pz: +P.pos.z.toFixed(2) }); else for (const p of G.people) if (p.kind === 'robber') p.yelled(P); }
+  if (pressed.has('breach')) { const d = nearestDoor(1.8); if (d) { const di = G.doors.indexOf(d); if (G.isCoopClient && di >= 0) Net.sendAction({ kind: 'breach', targetIdx: di, px: +P.pos.x.toFixed(2), pz: +P.pos.z.toFixed(2) }); const r = d.kick(P); UI.warn(r === 'HOLDS' ? 'DOOR HOLDS — KICK AGAIN' : r === 'ALREADY OPEN' ? 'ALREADY OPEN' : 'BREACH! ' + d.name, 'amber', 1.2); } }
+  if (per) { UI.prompt(per.kind === 'hostage' ? 'HOLD <kbd>F</kbd> SECURE HOSTAGE' : 'HOLD <kbd>F</kbd> CUFF SUSPECT'); if (useHeld) { holdK += dt / 0.9; UI.progress(holdK, per.kind === 'hostage' ? 'SECURING...' : 'CUFFING...'); if (holdK >= 1) { holdK = 0; useHeld = false; const pi = G.people.indexOf(per); if (G.isCoopClient && pi >= 0) { Net.sendAction({ kind: per.kind === 'hostage' ? 'secure' : 'cuff', targetIdx: pi, px: +P.pos.x.toFixed(2), pz: +P.pos.z.toFixed(2) }); } else { per.kind === 'hostage' ? per.secure() : per.cuff(); } UI.progress(0); UI.warn(per.kind === 'hostage' ? 'HOSTAGE SECURED' : 'SUSPECT IN CUSTODY', 'green', 1.6); } } else { holdK = 0; UI.progress(0); } }
   else { holdK = 0; UI.progress(0);
     if (door) { const dg = Math.abs(door.a) * 57.3; const st = door.locked ? 'LOCKED · <kbd>B</kbd> BREACH' : dg < 8 ? '<kbd>F</kbd> PEEK · <kbd>B</kbd> BREACH' : dg < 50 ? '<kbd>F</kbd> OPEN · <kbd>B</kbd> BREACH' : '<kbd>F</kbd> CLOSE'; UI.prompt(door.name + '<br>' + (isTouch ? st.replace(/<kbd>F<\/kbd>/, 'PEEK btn:').replace(/<kbd>B<\/kbd>/, '') : st));
-      if (pressed.has('use')) { useHeld = false; const r = dg < 8 ? door.peek(P) : dg < 50 ? door.open(P) : door.close(); if (r === 'LOCKED') UI.warn('LOCKED — BREACH IT', 'amber', 1.2); } }
+      if (pressed.has('use')) { useHeld = false; const di = G.doors.indexOf(door); if (G.isCoopClient && di >= 0) Net.sendAction({ kind: 'door', targetIdx: di, px: +P.pos.x.toFixed(2), pz: +P.pos.z.toFixed(2) }); const r = dg < 8 ? door.peek(P) : dg < 50 ? door.open(P) : door.close(); if (r === 'LOCKED') UI.warn('LOCKED — BREACH IT', 'amber', 1.2); } }
     else UI.prompt(''); }
   IN.press.clear();
 }
@@ -815,6 +845,35 @@ function frame(now) {
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud(); tracker.update(dt, camera);
     guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt); if (G.updateBackCull) G.updateBackCull();
+    if (Net.active && Net.inGame) {
+      CoopAvatars.update(dt, camera, P);
+      Net.sendPlayerState({
+        x: +P.pos.x.toFixed(3), y: +P.pos.y.toFixed(3), z: +P.pos.z.toFixed(3),
+        yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), lean: +P.lean.toFixed(3),
+        crouch: +P.crouch.toFixed(3), hp: Math.round(P.hp), maxHp: 20, dead: !!P.dead,
+        weapon: W.cur, ads: W.ads > 0.45, flash: !!P.flash, moving: !!P.moving,
+        speed: P.sprinting ? 4.2 : P.moving ? (P.crouching ? 1.35 : 2.6) : 0,
+      }, now);
+      if (Net.isHost) {
+        const rob = G.people.filter((p) => p.kind === 'robber');
+        const hos = G.people.filter((p) => p.kind === 'hostage');
+        const cleared = rob.length > 0 && rob.every((p) => p.dead || p.cuffed) && hos.every((p) => p.dead || p.secured);
+        Net.sendWorldSnapshot({
+          people: G.people.map((p, i) => ({
+            i, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(2),
+            state: p.state || '', hp: Math.round(p.hp), dead: p.dead ? 1 : 0,
+            surrendered: p.surrendered ? 1 : 0, cuffed: p.cuffed ? 1 : 0,
+            secured: p.secured ? 1 : 0, pose: p.pose || '',
+            kneelK: +(p.kneelK || 0).toFixed(2), cuffK: +(p.cuffK || 0).toFixed(2), alert: p.alert ? 1 : 0,
+          })),
+          doors: G.doors.map((d, i) => ({
+            i, a: +d.a.toFixed(3), target: +d.target.toFixed(3), state: d.state,
+            locked: d.locked ? 1 : 0, broken: d.broken ? 1 : 0,
+          })),
+          mission: { phase: G.playing ? 'play' : 'end', levelId: curLevelId, elapsed: +G.time.toFixed(1), cleared, failed: !!P.dead },
+        }, now);
+      }
+    }
     for (const f of G.flick) { f.t -= dt; if (f.t <= 0) { f.off = Math.random() < f.f; f.t = f.off ? 0.03 + Math.random() * 0.12 : 0.2 + Math.random() * 3; if (f.off && Math.random() < 0.5) AU.play('buzz', { pos: f.l.position.toArray(), vol: 0.15, offset: 0.2, dur: 0.15 }); } f.l.intensity = f.off ? f.l.userData.base * 0.08 : f.l.userData.base; }
     if (G.tubes) { G.tubes[2].material.color.setScalar(G.flick[0] && G.flick[0].off ? 0.1 : 1); }
     const ph = Math.floor(G.time * 3.2) % 2; if (G.police) { if (G.police.length > 1) { G.police[0].intensity = ph ? 26 : 0; G.police[1].intensity = ph ? 0 : 26; } else { G.police[0].color.setHex(ph ? 0xff1020 : 0x1040ff); G.police[0].intensity = 22; } }
@@ -830,7 +889,258 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
-window.VCAM = { THREE, A, vmCam, G, IN, UI, start, pause, debrief, get P() { return P; }, get W() { return W; }, get level() { return curLevelId; }, setLevel(id) { curLevelId = getLevel(id).id; saveLevel(curLevelId); syncMenuLevel(); if (!started && window.VCAM.ready) buildWorld(curLevelId); },
+// ---------- r25 co-op lobby & networking ----------
+let coopMode = 'join';
+const callsignInput = $('coopCallsign');
+if (callsignInput) {
+  callsignInput.value = defaultCallsign();
+  const syncTag = (norm) => {
+    const raw = callsignInput.value;
+    const clean = saveCallsign(raw);
+    if (norm) callsignInput.value = clean;
+    if (Net.active) Net.updateLoadout(LO, clean);
+  };
+  callsignInput.addEventListener('input', () => syncTag(false));
+  callsignInput.addEventListener('change', () => syncTag(true));
+}
+
+function setCoopStatus(text, kind = '') {
+  const el = $('coopStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'coopStatus' + (kind ? ' ' + kind : '');
+}
+
+function syncCoopLevels() {
+  document.querySelectorAll('#coopLvls .clv').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.lvl === curLevelId);
+  });
+}
+
+function renderCoopRoster() {
+  const el = $('coopRoster');
+  const cnt = $('coopCount');
+  if (!el) return;
+  const list = Net.roster || [];
+  if (cnt) cnt.textContent = list.length + '/4';
+  const hexOf = (map, k, fallback) => {
+    const v = map && map[k];
+    const n = Array.isArray(v) ? v[1] : (typeof v === 'number' ? v : fallback);
+    return '#' + (n >>> 0).toString(16).padStart(6, '0');
+  };
+  let html = '';
+  for (let i = 0; i < 4; i++) {
+    const p = list[i];
+    if (p) {
+      const L = p.loadout || LO;
+      const cA = hexOf(COLORS, L.armor, 0x1b1c1e);
+      const cH = hexOf(COLORS, L.helmet, 0x1b1c1e);
+      const uArr = UNIFORMS[L.uniform] || UNIFORMS.ranger;
+      const cU = '#' + ((uArr ? uArr[2] : 0x4a5236) >>> 0).toString(16).padStart(6, '0');
+      const isMe = p.id === Net.myId;
+      const tag = p.isHost ? 'HOST' : 'READY';
+      html += '<div class="crSlot">'
+        + '<span class="crSw"><i style="background:' + cH + '"></i><i style="background:' + cA + '"></i><i style="background:' + cU + '"></i></span>'
+        + '<span class="crName">' + p.callsign + (isMe ? ' (YOU)' : '') + '</span>'
+        + '<span class="crTag' + (p.isHost ? ' host' : '') + '">' + tag + '</span>'
+        + '</div>';
+    } else {
+      html += '<div class="crSlot empty"><span class="crName">SLOT 0' + (i + 1) + ' · OPEN</span><span class="crTag">WAIT</span></div>';
+    }
+  }
+  el.innerHTML = html;
+  const dep = $('bCoopDeploy');
+  if (dep) dep.classList.toggle('hidden', !(Net.active && Net.isHost));
+}
+
+function setCoopMode(mode) {
+  coopMode = mode;
+  $('bCoopHost')?.classList.toggle('sel', mode === 'host');
+  $('bCoopJoinMode')?.classList.toggle('sel', mode === 'join');
+  $('coopHostBox')?.classList.toggle('hidden', mode !== 'host');
+  $('coopJoinBox')?.classList.toggle('hidden', mode !== 'join');
+}
+
+function openCoop() {
+  if (started || deploying) return;
+  show('coop', true);
+  syncCoopLevels();
+  if (!Net.active) {
+    setCoopMode('join');
+    setCoopStatus('SELECT HOST OR JOIN TO LINK SQUAD');
+  }
+  renderCoopRoster();
+}
+
+function closeCoop() {
+  show('coop', false);
+  if (Net.active && !started) {
+    Net.leaveRoom();
+    renderCoopRoster();
+  }
+}
+
+$('bCoop') && ($('bCoop').onclick = () => openCoop());
+$('bCoopBack') && ($('bCoopBack').onclick = () => closeCoop());
+$('bCoopJoinMode') && ($('bCoopJoinMode').onclick = () => {
+  if (Net.active && Net.isHost) Net.leaveRoom();
+  setCoopMode('join');
+  setCoopStatus('ENTER 4-CHAR CODE TO JOIN A SQUAD');
+  renderCoopRoster();
+});
+$('bCoopHost') && ($('bCoopHost').onclick = async () => {
+  setCoopMode('host');
+  if (Net.active && Net.isHost) return;
+  const cs = saveCallsign(callsignInput ? callsignInput.value : 'OP-1');
+  if (callsignInput) callsignInput.value = cs;
+  try {
+    const res = await Net.hostRoom(cs, LO, curLevelId);
+    if ($('coopCodeVal')) $('coopCodeVal').textContent = res.code;
+    syncCoopLevels();
+    renderCoopRoster();
+  } catch (e) {
+    setCoopStatus(e.message || 'FAILED TO OPEN ROOM', 'red');
+  }
+});
+$('bCoopCopy') && ($('bCoopCopy').onclick = () => {
+  if (!Net.code) return;
+  try { navigator.clipboard && navigator.clipboard.writeText(Net.code); } catch (e) {}
+  setCoopStatus('COPIED CODE ' + Net.code + ' TO CLIPBOARD', 'green');
+});
+$('bCoopJoin') && ($('bCoopJoin').onclick = async () => {
+  const inp = $('coopJoinCode');
+  const code = inp ? inp.value : '';
+  const cs = saveCallsign(callsignInput ? callsignInput.value : 'OP-2');
+  if (callsignInput) callsignInput.value = cs;
+  try {
+    await Net.joinRoom(code, cs, LO);
+    renderCoopRoster();
+  } catch (e) {
+    setCoopStatus(e.message || 'COULD NOT JOIN ROOM', 'red');
+  }
+});
+$('coopJoinCode') && $('coopJoinCode').addEventListener('input', (e) => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+});
+document.querySelectorAll('#coopLvls .clv').forEach((b) => {
+  b.onclick = () => {
+    if (started || deploying) return;
+    const id = b.dataset.lvl;
+    curLevelId = getLevel(id).id;
+    saveLevel(curLevelId);
+    syncMenuLevel();
+    syncCoopLevels();
+    if (Net.active && Net.isHost) Net.setLevel(curLevelId);
+    if (window.VCAM.ready) buildWorld(curLevelId);
+  };
+});
+$('bCoopDeploy') && ($('bCoopDeploy').onclick = () => {
+  if (!Net.active || !Net.isHost || started || deploying) return;
+  const deploySeed = (Date.now() % 1e9) || 1337;
+  Net.deploy(deploySeed, curLevelId);
+  deploy();
+});
+
+// Net event handlers
+Net.on('status', ({ text, kind }) => setCoopStatus(text, kind));
+Net.on('roster', (roster) => {
+  renderCoopRoster();
+  if (started && Net.active) {
+    const lv = getLevel(curLevelId);
+    CoopAvatars.syncRoster(roster, Net.myId, lv.spawns || [lv.spawn]);
+  }
+});
+Net.on('level', (lvl) => {
+  curLevelId = getLevel(lvl).id;
+  saveLevel(curLevelId);
+  syncMenuLevel();
+  syncCoopLevels();
+  if (!started && window.VCAM.ready) buildWorld(curLevelId);
+});
+Net.on('deploy', (msg) => {
+  if (msg.levelId) {
+    curLevelId = getLevel(msg.levelId).id;
+    syncMenuLevel();
+    syncCoopLevels();
+  }
+  if (msg.seed) Net._deploySeed = msg.seed;
+  if (!started && !deploying) deploy();
+});
+Net.on('state', (st) => {
+  if (started) CoopAvatars.applyState(st);
+});
+Net.on('shoot', (ev) => {
+  if (started) CoopAvatars.triggerShoot(ev, Net.isHost);
+});
+Net.on('ff_hit', (ev) => {
+  if (!started || !P || P.dead || !ev) return;
+  const dmg = Math.max(1, Math.round(ev.dmg || 6));
+  P.hurt(dmg, new THREE.Vector3(ev.sx || 0, ev.sy || 1.5, ev.sz || 0));
+  P.hitsTaken = (P.hitsTaken || 0) + 1;
+  G.lastHitTime = G.time;
+  UI.hit();
+  UI.warn('FRIENDLY FIRE — ' + (ev.shooterName || 'SQUADMATE'), 'red', 2.2);
+  AU.play('fd_barge1', { vol: 0.5, rate: 1.8 });
+});
+Net.on('action', (ev) => {
+  if (!started || !Net.isHost || !ev) return;
+  const actor = { pos: new THREE.Vector3(ev.px || 0, 0, ev.pz || 0), x: ev.px || 0, z: ev.pz || 0 };
+  if (ev.kind === 'door') {
+    const d = G.doors[ev.targetIdx];
+    if (d) {
+      const dg = Math.abs(d.a) * 57.3;
+      if (dg < 8) d.peek(actor); else if (dg < 50) d.open(actor); else d.close();
+    }
+  } else if (ev.kind === 'breach') {
+    const d = G.doors[ev.targetIdx];
+    if (d) d.kick(actor);
+  } else if (ev.kind === 'shout') {
+    for (const p of G.people) if (p.kind === 'robber') p.yelled(actor);
+  } else if (ev.kind === 'cuff') {
+    const p = G.people[ev.targetIdx];
+    if (p && p.kind === 'robber' && !p.cuffed && !p.dead) p.cuff();
+  } else if (ev.kind === 'secure') {
+    const p = G.people[ev.targetIdx];
+    if (p && p.kind === 'hostage' && !p.secured && !p.dead) p.secure();
+  }
+});
+Net.on('world', (w) => {
+  if (!started || Net.isHost || !w) return;
+  if (Array.isArray(w.people)) {
+    for (const sp of w.people) {
+      const p = G.people[sp.i];
+      if (p && p.applyNetSnapshot) p.applyNetSnapshot(sp);
+    }
+  }
+  if (Array.isArray(w.doors)) {
+    for (const sd of w.doors) {
+      const d = G.doors[sd.i];
+      if (d && d.applyNetSnapshot) d.applyNetSnapshot(sd);
+    }
+  }
+});
+Net.on('playerLeft', () => {
+  if (started && Net.active) {
+    const lv = getLevel(curLevelId);
+    CoopAvatars.syncRoster(Net.roster, Net.myId, lv.spawns || [lv.spawn]);
+    UI.warn('SQUADMATE DISCONNECTED', 'amber', 2.2);
+  }
+});
+Net.on('hostLeft', ({ reason }) => {
+  CoopAvatars.clear();
+  G.isCoop = false;
+  G.isCoopClient = false;
+  G.onPlayerShoot = null;
+  if (started) {
+    UI.warn(reason || 'HOST DISCONNECTED', 'red', 3);
+    setTimeout(() => location.reload(), 1800);
+  } else {
+    setCoopStatus(reason || 'HOST DISCONNECTED', 'red');
+    renderCoopRoster();
+  }
+});
+
+window.VCAM = { THREE, A, vmCam, G, IN, UI, Net, CoopAvatars, start, pause, debrief, get P() { return P; }, get W() { return W; }, get level() { return curLevelId; }, setLevel(id) { curLevelId = getLevel(id).id; saveLevel(curLevelId); syncMenuLevel(); if (!started && window.VCAM.ready) buildWorld(curLevelId); },
   tp(x, z, yaw = null, pitch = 0) { P.pos.set(x, 0, z); if (yaw !== null) P.yaw = yaw; P.pitch = pitch; },
   press(k) { IN.press.add(k); }, inspect(v) { return W && W.inspect(v); }, skipIntro() { if (G.intro) G.intro.skip(); }, people() { return G.people.map((p) => ({ kind: p.kind, x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), state: p.state, dead: p.dead, surrendered: p.surrendered, cuffed: p.cuffed, secured: p.secured, spotted: p.spotted, alert: p.alert, pers: p.pers })); },
   doors() { return G.doors.map((d) => ({ name: d.name, a: +(d.a * 57.3).toFixed(1), locked: d.locked, state: d.state })); } };

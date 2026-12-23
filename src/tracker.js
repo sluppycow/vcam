@@ -1,14 +1,12 @@
-// r23 HUD: delayed retro-tech motion-detection box around armed suspects.
-// Self-contained: builds its own SVG overlay inside #hud. Only reads G (people, solids via losClear, struggle).
-// Shows ONLY when an alive, armed, non-surrendered/cuffed robber is inside the player's central view cone with clear
-// line of sight. Old-tech feel: ~0.45 s acquisition dwell (faint scanning corners), then a crisp segmented red
-// corner-bracket lock refreshed at ~10 Hz with 1-2 px jitter, dropping ~0.25 s after looking away / losing LOS.
+// r23 HUD: delayed retro-tech motion-detection box around armed suspects + r25 green squadmate look-at box.
+// Self-contained: builds its own SVG overlay inside #hud. Only reads G (people, coopAvatars, solids via losClear, struggle).
 import * as THREE from 'three';
 import { G, losClear } from './state.js';
 
-const CONE = 0.36;        // rad (~20 deg) half-angle of the central view cone: you must actually look at/near him
-const ACQ = 0.45;         // s of continuous look before the lock
-const HOLD = 0.25;        // s the lock lingers after the target is lost
+const CONE = 0.36;        // rad (~20 deg) half-angle for armed suspects
+const FRIEND_CONE = 0.52; // rad (~30 deg) generous look-at cone for squadmates
+const ACQ = 0.45;         // s of continuous look before suspect lock
+const HOLD = 0.25;        // s the lock lingers after target is lost
 const HZ = 10;            // quantized refresh rate
 const SVGNS = 'http://www.w3.org/2000/svg';
 const _eye = new THREE.Vector3(), _fwd = new THREE.Vector3(), _to = new THREE.Vector3(), _hd = new THREE.Vector3(), _ch = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -16,7 +14,7 @@ const _eye = new THREE.Vector3(), _fwd = new THREE.Vector3(), _to = new THREE.Ve
 function el(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
 
 export class Tracker {
-  constructor() { this.svg = null; this.boxes = new Map(); this.acc = 0; this.tick = 0; this.t = 0; }
+  constructor() { this.svg = null; this.boxes = new Map(); this.friendBoxes = new Map(); this.acc = 0; this.tick = 0; this.t = 0; }
   mount() {
     if (this.svg) return;
     const hud = document.getElementById('hud'); if (!hud) return;
@@ -36,13 +34,24 @@ export class Tracker {
     b = { g, path, scan, tag, sub, ticks, acq: 0, lost: 0, locked: false, r: null, rLive: null, seen: false, jx: 0, jy: 0 };
     this.boxes.set(p, b); return b;
   }
+  friendBox(av) {
+    let b = this.friendBoxes.get(av); if (b) return b;
+    const g = el('g', { class: 'trkBox friend' }, this.svg); g.style.display = 'none';
+    const path = el('path', { fill: 'none', stroke: '#3ce87a', 'stroke-width': '2', 'shape-rendering': 'crispEdges' }, g);
+    const txt = { fill: '#3ce87a', 'font-family': '"Courier New",monospace', 'font-size': '10', 'font-weight': 'bold', 'letter-spacing': '0.6', stroke: '#000', 'stroke-width': '2.5', 'paint-order': 'stroke', 'stroke-linejoin': 'round' };
+    const tag = el('text', txt, g);
+    const sub = el('text', Object.assign({}, txt, { fill: '#9bffbe', 'font-size': '9' }), g);
+    const ticks = el('path', { fill: 'none', stroke: '#3ce87a', 'stroke-width': '1' }, g);
+    b = { g, path, tag, sub, ticks, r: null, seen: false, shown: false };
+    this.friendBoxes.set(av, b); return b;
+  }
   eligible(p) { return p.kind === 'robber' && !p.dead && !p.cuffed && !p.surrendered; }
   // screen rect if p is inside the central view cone with clear LOS, else null
-  project(p, cam, Wd, Ht) { this.why = '';
+  project(p, cam, Wd, Ht, cone = CONE) { this.why = '';
     cam.getWorldPosition(_eye); cam.getWorldDirection(_fwd);
     p.headPos(_hd); p.chestPos(_ch);
     _to.subVectors(_ch, _eye); const dist = _to.length(); if (dist < 0.3 || dist > 28) { this.why='dist'+dist.toFixed(1); return null; }
-    if (Math.acos(Math.max(-1, Math.min(1, _fwd.dot(_to) / dist))) > CONE) { this.why='cone'; return null; }
+    if (Math.acos(Math.max(-1, Math.min(1, _fwd.dot(_to) / dist))) > cone) { this.why='cone'; return null; }
     if (!(losClear(_eye, _hd) || losClear(_eye, _ch))) { this.why='los'; return null; }
     _v.copy(_hd); _v.y += 0.16; _v.project(cam); if (_v.z > 1 || _v.z < -1) return null;
     const sx = (_v.x * 0.5 + 0.5) * Wd, sy = (-_v.y * 0.5 + 0.5) * Ht;
@@ -62,7 +71,7 @@ export class Tracker {
     for (const p of G.people) {
       if (!this.eligible(p)) { const b0 = this.boxes.get(p); if (b0) { b0.acq = 0; b0.locked = false; b0.g.style.display = 'none'; b0.seen = true; } continue; }
       const b = this.box(p); b.seen = true;
-      const r = active ? this.project(p, cam, Wd, Ht) : null;
+      const r = active ? this.project(p, cam, Wd, Ht, CONE) : null;
       if (r) {
         b.lost = 0; b.acq += dt;
         if (b.acq >= ACQ) b.locked = true;
@@ -79,6 +88,23 @@ export class Tracker {
       else b.g.style.display = 'none';
     }
     for (const [p, b] of this.boxes) if (!b.seen) { b.g.remove(); this.boxes.delete(p); }
+
+    // Co-op remote teammates: green robber-style target box + custom Name Tag when looking at them with clear LOS
+    for (const b of this.friendBoxes.values()) b.seen = false;
+    if (G.coopAvatars) {
+      for (const av of G.coopAvatars.values()) {
+        const b = this.friendBox(av); b.seen = true;
+        const r = active && !av.dead ? this.project(av, cam, Wd, Ht, FRIEND_CONE) : null;
+        if (r) {
+          b.r = r; b.shown = true;
+          this.drawFriend(b, av, r);
+        } else {
+          b.shown = false;
+          b.g.style.display = 'none';
+        }
+      }
+    }
+    for (const [av, b] of this.friendBoxes) if (!b.seen) { b.g.remove(); this.friendBoxes.delete(av); }
   }
   draw(b, locked, refresh) {
     const r = b.r;
@@ -87,7 +113,6 @@ export class Tracker {
     const L = Math.max(7, Math.min(22, Math.round(Math.min(w, h) * 0.26)));
     b.g.style.display = '';
     b.path.setAttribute('d', 'M' + x + ' ' + (y + L) + 'V' + y + 'H' + (x + L) + ' M' + (x + w - L) + ' ' + y + 'H' + (x + w) + 'V' + (y + L) + ' M' + (x + w) + ' ' + (y + h - L) + 'V' + (y + h) + 'H' + (x + w - L) + ' M' + (x + L) + ' ' + (y + h) + 'H' + x + 'V' + (y + h - L));
-    // readout sits beside the box (right, or left near the screen edge) so it never runs into the centred subtitle line above the suspect
     const Wd = innerWidth, side = x + w + 96 < Wd ? 1 : -1;
     const tx = side > 0 ? x + w + 9 : x - 9;
     const anchor = side > 0 ? 'start' : 'end';
@@ -108,6 +133,33 @@ export class Tracker {
       b.sub.textContent = ''; b.ticks.setAttribute('d', '');
     }
   }
-  state() { const out = []; for (const [p, b] of this.boxes) out.push({ locked: b.locked, acq: +b.acq.toFixed(2), shown: b.g.style.display !== 'none', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2) }); return out; }
+  drawFriend(b, av, r) {
+    const x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h);
+    const L = Math.max(7, Math.min(22, Math.round(Math.min(w, h) * 0.26)));
+    b.g.style.display = '';
+    b.path.setAttribute('d', 'M' + x + ' ' + (y + L) + 'V' + y + 'H' + (x + L) + ' M' + (x + w - L) + ' ' + y + 'H' + (x + w) + 'V' + (y + L) + ' M' + (x + w) + ' ' + (y + h - L) + 'V' + (y + h) + 'H' + (x + w - L) + ' M' + (x + L) + ' ' + (y + h) + 'H' + x + 'V' + (y + h - L));
+    b.path.setAttribute('stroke', '#3ce87a'); b.path.setAttribute('opacity', '0.95'); b.path.setAttribute('stroke-width', '2');
+    const Wd = innerWidth, side = x + w + 110 < Wd ? 1 : -1;
+    const tx = side > 0 ? x + w + 9 : x - 9;
+    const anchor = side > 0 ? 'start' : 'end';
+    const name = String(av.callsign || 'ALLY').toUpperCase();
+    b.tag.setAttribute('x', tx); b.tag.setAttribute('y', y + Math.round(h * 0.42) + 4); b.tag.setAttribute('text-anchor', anchor);
+    b.tag.textContent = name; b.tag.setAttribute('opacity', '0.98');
+    b.sub.setAttribute('x', tx); b.sub.setAttribute('y', y + Math.round(h * 0.42) + 16); b.sub.setAttribute('text-anchor', anchor);
+    b.sub.textContent = (av.isHost ? 'HOST' : 'SQUAD') + ' · RNG ' + r.dist.toFixed(1).padStart(4, '0') + 'M';
+    let t = 'M' + (side > 0 ? x + w : x) + ' ' + (y + Math.round(h * 0.42)) + 'h' + (side > 0 ? 6 : -6) + ' ';
+    for (let i = 0; i < 3; i++) { const yy = Math.round(y + h * (0.28 + i * 0.18)); t += 'M' + (side > 0 ? x + w + 3 : x - 3) + ' ' + yy + 'h' + (side > 0 ? 4 : -4) + ' '; }
+    b.ticks.setAttribute('d', t);
+  }
+  state() {
+    const out = [];
+    for (const [p, b] of this.boxes) out.push({ locked: b.locked, acq: +b.acq.toFixed(2), shown: b.g.style.display !== 'none', x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2) });
+    return out;
+  }
+  friends() {
+    const out = [];
+    for (const [av, b] of this.friendBoxes) out.push({ callsign: av.callsign, shown: b.shown, x: +av.cur.x.toFixed(2), z: +av.cur.z.toFixed(2) });
+    return out;
+  }
 }
 export const tracker = new Tracker(); window.__trk = tracker;

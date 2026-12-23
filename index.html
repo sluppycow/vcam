@@ -13,6 +13,7 @@
   <div id="cam"><div class="r1"><span id="rec">●</span> REC <b>VCAM</b></div><div id="ts">----</div><div class="r3">SF-UNIT 04 · AXON BODY 4</div><div class="r4">X60A1132 · 1080p30</div></div>
   <div id="hp"><div class="lab">HEALTH <span id="hpv">20 / 20</span></div><div class="bar"><i id="hpbar"></i></div></div>
   <div id="obj"></div><div id="xpTot"></div><div id="xpPops"></div>
+  <div id="squadHud" class="hidden"></div>
   <div id="spot"><svg class="emb" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 1.5 28.5 7v8.6c0 6.9-5 12.3-12.5 14.9C8.5 27.9 3.5 22.5 3.5 15.6V7z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 5.5v4M16 22.5v4M6.5 16h4M21.5 16h4" stroke="currentColor" stroke-width="1.4"/><circle cx="16" cy="16" r="5.2" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/><path d="M6 4.5 3 2M26 4.5 29 2" stroke="currentColor" stroke-width="1.2" opacity=".7"/></svg><span class="tx"><span class="lab"></span><span class="sub"><span class="sig"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="rd"></span></span></span></div><div id="warn"></div>
   <div id="cross"></div>
   <div id="prompt"></div><div id="hold"><span></span><i></i></div>
@@ -48,6 +49,7 @@
     </div>
     <div class="dock hidden" id="menuBtns">
       <button id="bPlay" class="dk go">DEPLOY<small class="k">ENTER</small></button>
+      <button id="bCoop" class="dk">CO-OP</button>
       <button id="bCust" class="dk">CUSTOMIZE</button>
       <button id="bSet" class="dk">SETTINGS</button>
       <button id="bCtrl" class="dk">CONTROLS</button>
@@ -80,5 +82,52 @@
   <div class="note" id="qNote">Graphics change reloads the game.</div>
   <div class="btns"><button id="sResume" class="mb primary">RESUME</button><button id="sQuit" class="mb">MAIN MENU</button><button id="sBack" class="mb">BACK</button></div></div></div>
 <div id="debrief" class="screen hidden"><div class="panel wide"><div class="kick">VCAM · INCIDENT DEBRIEF · CASE #<span id="caseCode">211</span>-<span id="caseNo"></span> · <span id="caseLoc">QUIK STOP 24HR</span></div><h2 id="dTitle">AREA SECURE</h2><div id="dStats"></div><div class="btns"><button id="dReplay" class="mb">REPLAY</button><button id="dNext" class="mb primary">NEXT CALLOUT</button><button id="dMenu" class="mb">MAIN MENU</button></div></div></div>
+<div id="coop" class="screen hidden">
+  <div class="coopPanel">
+    <div class="coopHd">
+      <div class="coopTitle"><span class="rec">●</span> CO-OP SQUAD <small id="coopSub">4-PLAYER TACTICAL LINK</small></div>
+      <div class="coopCall"><label for="coopCallsign">NAME TAG</label><input id="coopCallsign" type="text" maxlength="12" autocomplete="off" spellcheck="false" value="OP-1"></div>
+    </div>
+    <div class="coopModes" id="coopModes">
+      <button id="bCoopHost" class="cmBtn">HOST SQUAD</button>
+      <button id="bCoopJoinMode" class="cmBtn">JOIN SQUAD</button>
+    </div>
+    <div class="coopBody">
+      <div class="coopCol">
+        <div id="coopHostBox" class="coopBox hidden">
+          <div class="coopLbl">ROOM CODE · SHARE WITH SQUAD</div>
+          <div class="coopCodeRow">
+            <span id="coopCodeVal" class="coopCode">----</span>
+            <button id="bCoopCopy" class="coopSm">COPY</button>
+          </div>
+          <div class="coopLbl" style="margin-top:6px">CALLOUT SECTOR</div>
+          <div class="coopLvls" id="coopLvls" role="group" aria-label="Co-op Callout">
+            <button class="clv sel" data-lvl="gas">01 · QUIK STOP</button>
+            <button class="clv" data-lvl="house">02 · OAKRIDGE</button>
+            <button class="clv" data-lvl="warehouse">03 · WAREHOUSE</button>
+          </div>
+        </div>
+        <div id="coopJoinBox" class="coopBox">
+          <div class="coopLbl">ENTER 4-CHAR ROOM CODE</div>
+          <div class="coopJoinRow">
+            <input id="coopJoinCode" type="text" maxlength="4" placeholder="4K9P" autocomplete="off" spellcheck="false">
+            <button id="bCoopJoin" class="coopGo">JOIN</button>
+          </div>
+          <div class="coopHint">Works across phones &amp; PCs · up to 4 operators per room.</div>
+        </div>
+        <div id="coopStatus" class="coopStatus">SELECT HOST OR JOIN TO LINK SQUAD</div>
+      </div>
+      <div class="coopCol">
+        <div class="coopLbl">SQUAD ROSTER <b id="coopCount">0/4</b></div>
+        <div id="coopRoster" class="coopRoster"></div>
+      </div>
+    </div>
+    <div class="coopFoot">
+      <button id="bCoopBack" class="coopBtn">BACK</button>
+      <button id="bCoopDeploy" class="coopBtn primary hidden">DEPLOY SQUAD</button>
+    </div>
+  </div>
+</div>
+<script src="lib/peerjs.min.js"></script>
 <script type="module" src="src/main.js"></script>
 </body></html>

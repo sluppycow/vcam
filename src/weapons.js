@@ -138,7 +138,9 @@ export class Arsenal {
     const right = new THREE.Vector3().crossVectors(f, cam.up).normalize(); const up = new THREE.Vector3().crossVectors(right, f);
     const spread = d.spread * (1 - this.ads * 0.75) * (P.moving ? 1.8 : 1) * (d.shotgun ? 1 : 1);
     let anyHit = false;
-    for (let i = 0; i < (d.pellets || 1); i++) { dir.copy(f).addScaledVector(right, (Math.random() - 0.5) * 2 * spread).addScaledVector(up, (Math.random() - 0.5) * 2 * spread).normalize(); if (this.hitscan(o, dir, d.dmg)) anyHit = true; }
+    const netRays = [];
+    for (let i = 0; i < (d.pellets || 1); i++) { dir.copy(f).addScaledVector(right, (Math.random() - 0.5) * 2 * spread).addScaledVector(up, (Math.random() - 0.5) * 2 * spread).normalize(); netRays.push([+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)]); if (this.hitscan(o, dir, d.dmg)) anyHit = true; }
+    if (G.onPlayerShoot) G.onPlayerShoot({ ox: +o.x.toFixed(3), oy: +o.y.toFixed(3), oz: +o.z.toFixed(3), dx: netRays[0][0], dy: netRays[0][1], dz: netRays[0][2], rays: netRays, weapon: this.cur });
     if (anyHit) { this.hits++; G.stats.hits++; }
     P.recoil(d.recoil * (1 - this.ads * 0.35));
     // shell
@@ -151,9 +153,17 @@ export class Arsenal {
   sightNDC() { const gr = this.models && this.models[this.cur]; if (!gr || !G.vmCam || !gr.userData.sight) return null; gr.updateMatrixWorld(true); G.vmCam.updateMatrixWorld(true); const p = gr.localToWorld(gr.userData.sight.clone().add(gr.userData.sightDir ? gr.userData.sightDir.clone().multiplyScalar(200) : new THREE.Vector3(0, 0, -200))); return p.project(G.vmCam); }
   aimDir(cam, o) { const f = cam.getWorldDirection(new THREE.Vector3()); const n = this.sightNDC(); if (!n || n.z > 1 || Math.abs(n.x) > 0.9 || Math.abs(n.y) > 0.9) return f; return new THREE.Vector3(n.x, n.y, 0.5).unproject(cam).sub(o).normalize(); }
   hitscan(o, dir, dmg) {
-    const rc = new THREE.Raycaster(o, dir, 0.05, 90); const targets = G.solids.concat(G.hitboxes || []); const h = rc.intersectObjects(targets, false)[0];
-    if (!h) return false; const per = h.object.userData.person;
-    if (per) { per.takeHit(dmg * (h.object.userData.mult || 1), dir, h.point, h.object.userData.part); fx.blood(h.point, dir); return per.kind === 'robber'; }
+    const rc = new THREE.Raycaster(o, dir, 0.05, 90); const targets = G.solids.concat(G.hitboxes || [], G.coopHitboxes || []); const h = rc.intersectObjects(targets, false)[0];
+    if (!h) return false;
+    const tm = h.object.userData.teammate;
+    if (tm && !tm.dead) {
+      fx.blood(h.point, dir);
+      const ffDmg = Math.max(2, Math.round((dmg * (h.object.userData.mult || 1)) / 5));
+      if (G.onFriendlyFireHit) G.onFriendlyFireHit(tm, ffDmg, h.object.userData.part || 'torso', h.point, o);
+      return false;
+    }
+    const per = h.object.userData.person;
+    if (per) { if (!G.isCoopClient) per.takeHit(dmg * (h.object.userData.mult || 1), dir, h.point, h.object.userData.part); fx.blood(h.point, dir); return per.kind === 'robber'; }
     const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate(); fx.impact(h.point, n); return false;
   }
   animHand(gr, dt) {
