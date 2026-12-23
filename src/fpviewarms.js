@@ -227,12 +227,28 @@ export class FPViewArms {
     for (const s2 of ['R', 'L']) { const u2 = B['upper_arm' + s2]; if (u2 && u2.userData.rp) u2.position.copy(u2.userData.rp); }
     for (const s2 of ['R', 'L']) for (const nm of ['clavicle', 'deltoid']) { const b = B[nm + s2]; if (b && b.userData.rest) b.quaternion.copy(b.userData.rest); }
     o.updateMatrixWorld(true);
+    this.twRef = this.twRef || {};
     const WP = (b) => b.getWorldPosition(new THREE.Vector3());
     for (const s of ['R', 'L']) { const H = Hd[s]; if (!H) continue; const h = B['hand' + s], ua = B['upper_arm' + s], fa = B['forearm' + s], end = this.E[s]; if (!h || !ua || !fa || !end) continue;
+      if (!this.twRef[s]) { h.updateMatrixWorld(true); this.twRef[s] = h.userData.palmar.clone().applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion()).invert()); }
       const wrist = wristFor(h, H.palm, H.f, H.t);
-      twoBoneIK(ua, fa, end, wrist, H.pole); end.updateMatrixWorld(true);
+      if (Hd.s) wrist.sub(H.palm).multiplyScalar(o.scale.x / (this._g0.scale.x || 1)).add(H.palm);
+      this.ik(s, ua, fa, end, wrist, H.pole); end.updateMatrixWorld(true);
       h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(WP(end))); h.updateMatrixWorld(true);
-      orientHand(h, H.f, H.t); curl(B, s, H.curl); h.updateMatrixWorld(true); }
+      orientHand(h, H.f, H.t);
+      { fa.updateMatrixWorld(true); const fd = WP(end).sub(WP(fa)).normalize();
+        const nW = h.userData.palmar.clone().applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion()));
+        nW.addScaledVector(fd, -nW.dot(fd)).normalize();
+        const rW = this.twRef[s].clone().applyQuaternion(fa.getWorldQuaternion(new THREE.Quaternion()));
+        const r1 = rW.addScaledVector(fd, -rW.dot(fd)).normalize();
+        const tw = Math.atan2(new THREE.Vector3().crossVectors(r1, nW).dot(fd), r1.dot(nW));
+        if (this.twB && this.twB[s]) this.setTwist(s, tw * Math.sign(fd.dot(this.twAxW(s))));
+        else { const qw = new THREE.Quaternion().setFromAxisAngle(fd, tw); const pq = fa.parent.getWorldQuaternion(new THREE.Quaternion()).invert(); const wq = fa.getWorldQuaternion(new THREE.Quaternion()); fa.quaternion.copy(pq.multiply(qw.multiply(wq))); fa.updateMatrixWorld(true); }
+        end.updateMatrixWorld(true); h.parent.updateMatrixWorld(true); h.position.copy(h.parent.worldToLocal(WP(end))); h.updateMatrixWorld(true); orientHand(h, H.f, H.t); }
+      curl(B, s, H.curl); h.updateMatrixWorld(true); }
+    this.updElbow(); o.updateMatrixWorld(true);
   }
-  guardEnd() { if (!this._g0) return; const o = this.o; o.position.copy(this._g0.pos); o.scale.copy(this._g0.scale); o.quaternion.copy(this._g0.quat); this._g0 = null; resetBones(this.chain); }
+  guardEnd() { if (!this._g0) return; const B = this.B, o = this.o; o.position.copy(this._g0.pos); o.scale.copy(this._g0.scale); o.quaternion.copy(this._g0.quat); this._g0 = null;
+    for (const s2 of ['R', 'L']) { for (const nm of ['upper_arm', 'forearm']) { const b = B[nm + s2]; if (b) b.userData.len = undefined; } if (this.twB && this.twB[s2]) this.setTwist(s2, 0); }
+    resetBones(this.chain); this.updElbow(); o.updateMatrixWorld(true); }
 }
