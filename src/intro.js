@@ -3,8 +3,12 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, pbr, addBox } from './state.js';
 import { AU } from './audio.js';
 import { buildBearCat, flashPattern, vehicleEnv } from './vehicles.js';
+import { buildCarrier } from './carrier.js';
 import { cloneRig, tintRig, twoBoneIK, aimBoneTo, measureHand, orientHand, curl, resetBones } from './fparms.js';
 const END_X = -3, Z = 22.5, START_X = 30, DRIVE = 6.2, T_END = 9.6;
+// r23 camboot: after the hop-out, a short third-person shot of the operator pressing the centre button of his chest bodycam
+const BOOT_LEN = 1.9, OP = [END_X + 7.0, Z + 0.2], OP_YAW = 0.12 + Math.PI;
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // r19: natural skin tones (not pale) for the seated crew; the rest of the body keeps tintRig's uniform / glove / boot vertex colours
 const SKIN = [0xa87456, 0x7a4f3a];
@@ -12,6 +16,14 @@ function dressCrew(o, skinHex) { const skin = new THREE.Color(skinHex), c = new 
   o.traverse((q) => { if (!q.isSkinnedMesh) return; const geo = q.geometry, col = geo.attributes.color, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight; if (col && si && sw && q.name !== 'gloves') { const head = new Set(); q.skeleton.bones.forEach((b, i) => { if (/head|neck/.test(b.name)) head.add(i); });
       for (let i = 0; i < col.count; i++) { let wk = 0; for (let k = 0; k < 4; k++) if (head.has(si.getComponent(i, k))) wk += sw.getComponent(i, k); if (wk > 0.02) { c.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(skin, Math.min(1, wk * 1.5)); col.setXYZ(i, c.r, c.g, c.b); } } col.needsUpdate = true; }
     q.material = new THREE.MeshLambertMaterial({ vertexColors: !!col, color: col ? 0xffffff : 0x1d1e1d }); q.castShadow = false; }); }
+// r23 camboot v3: random crew looks from the Customize palettes; every crew member differs from the others in helmet, carrier and uniform colour
+function crewLooks(n) { // distinct tactical combos from the Customize palettes, shuffled each shift; neighbours never share helmet, carrier or uniform colour
+  const pre = [{ helmet: 'navy', armor: 'coyote', uniform: 'black', gloves: 'coyote' }, { helmet: 'ranger', armor: 'grey', uniform: 'ranger', gloves: 'black' }, { helmet: 'coyote', armor: 'navy', uniform: 'coyote', gloves: 'ranger' }, { helmet: 'black', armor: 'ranger', uniform: 'black', gloves: 'grey' }, { helmet: 'grey', armor: 'black', uniform: 'coyote', gloves: 'black' }];
+  for (let i = pre.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pre[i], pre[j]] = [pre[j], pre[i]]; }
+  return pre.slice(0, n).map((l) => Object.assign({ bala: 'on' }, l)); }
+const GRIP_R = [0.0517, -0.0671, 0.1962], SEAT_POLES = { R: [-0.42, 0.95, -0.05], L: [0.42, 0.95, -0.05] };
+const SEAT_GUN = { p: [-0.12, 1.27, 0.25], d: [0.80, -0.30, 0.40], roll: 0 }; // rig space: right-hand grip anchor in front of the right chest, bore across the body to his left, muzzle down
+const JOG_GUN = { p: [-0.10, 1.20, 0.24], d: [0.72, -0.36, 0.56] }, JOG_POLES = { R: [-0.45, 0.9, -0.2], L: [0.45, 0.9, -0.2] }; // rig space: right-hand grip anchor, bore direction (low ready, muzzle down-forward, angled to his left), roll about the bore
 export class Intro {
   constructor() {
     this.t = 0; this.done = false; const g = this.truck = new THREE.Group(); g.position.set(START_X, 0, Z); G.scene.add(g); g.name = 'swat_truck';
@@ -61,21 +73,24 @@ export class Intro {
     this.leds = [-1.0, 1.1].map((x) => { const l = new THREE.PointLight(0xf1ead8, 12.0, 7.5, 1.25); l.position.set(x, 2.2, 0); g.add(l); return l; });
     add(new THREE.BoxGeometry(0.02, 0.42, 0.9), new THREE.MeshBasicMaterial({ color: 0x3a6f95, toneMapped: false }), -2.37, 1.75, 0, I);
     this.dash = new THREE.PointLight(0x4a8cc0, 2.6, 5.0, 1.4); this.dash.position.set(-2.0, 1.6, 0); g.add(this.dash);
-    // two matte-black SF teammates on the opposite bench
-    this.mates = []; if (A.models.agent_rig) for (const [x, ph] of [[-1.05, 0], [0.55, 2]]) { const { o, B } = cloneRig(); tintRig(o, 0x171816, 0x232523, { shadow: true }); dressCrew(o, SKIN[this.mates.length % SKIN.length]); /* r19: matte fabric with natural skin on face/neck and dark charcoal (not navy, not pale) kit from the vertex colours, no pale specular sheen */ g.add(o);
+    // r23 camboot v3: the BearCat crew are the real customizable operator from Customize (same rig, helmet, knit balaclava,
+    // chin strap, combat shirt, MOLLE carrier, knee pads, leg holster and tactical gloves as the bodycam power-on shot), each
+    // painted with his own random look drawn from the Customize palettes (no two alike).
+    this.mates = []; const looks = crewLooks(2);
+    if (A.models.agent_rig && G.buildPlayerOperator) [[-1.05, 0], [0.55, 2]].forEach(([x, ph], i) => {
+      const op = G.buildPlayerOperator(); G.paintOperatorLook(op, looks[i]); const o = op.rig, B = op.B; o.name = 'crew' + i; g.add(o);
+      resetBones(Object.values(B)); for (const s of ['L', 'R']) B['hand' + s].scale.setScalar(0.88);
       // seated on the north bench: pelvis on the bench top, thighs forward, knees ~90 deg, boots flat on the floor
       const benchTop = 0.99, edgeZ = -0.53; o.position.set(x, 0, -0.84); o.updateMatrixWorld(true); const hip = B.hips.getWorldPosition(new THREE.Vector3()); g.worldToLocal(hip); o.position.y = benchTop + 0.09 - hip.y; o.updateMatrixWorld(true);
-      B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); B.head && B.head.rotateX(0.12 + ph * 0.02); o.updateMatrixWorld(true);
-      const L = (v) => g.localToWorld(new THREE.Vector3(...v));
-      for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1; const footT = L([x + sx * 0.15, 0.6, edgeZ + 0.16]); twoBoneIK(B['thigh' + s], B['shin' + s], B['foot' + s], footT, L([x + sx * 0.25, 1.4, edgeZ + 1.2])); const f = B['foot' + s]; aimBoneTo(f, B['toe' + s] || f.children[0] || f, L([x + sx * 0.17, 0.53, edgeZ + 0.45])); }
-      // rifle across the lap, muzzle down and to the side
-      const gun = A.models.ol_m4a1 ? A.models.ol_m4a1.scene.clone(true) : null; if (gun) { gun.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.5; if (q.material.color) q.material.color.multiplyScalar(1.6); } }); const dir = new THREE.Vector3(-0.55, -0.62, 0.56).normalize(); gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir); gun.rotateZ(Math.PI / 2 * 0.9); gun.position.set(x + 0.02, 1.49, edgeZ - 0.02 + 0.09); g.add(gun); gun.updateMatrixWorld(true);
-        measureHand(B, 'L'); measureHand(B, 'R'); const gq = gun.getWorldQuaternion(new THREE.Quaternion()); const W = (a) => new THREE.Vector3(...a).applyQuaternion(gq); const P = (a) => gun.localToWorld(new THREE.Vector3(...a));
-        const fr = W([-0.5, -0.3, -0.8]), tr = W([0, 0.95, 0.3]); const wr = P([0, -0.075, 0.075]).addScaledVector(fr, -0.075); twoBoneIK(B.upper_armR, B.forearmR, B.handR, wr, L([x - 0.9, 1.0, 0.1])); orientHand(B.handR, fr, tr); curl(B, 'R', { index: 0.4, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 });
-        const fl = W([0.85, 0.4, -0.15]), tl = W([0, 0.1, -1]); const wl = P([0, -0.035, -0.16]).addScaledVector(fl, -0.07); twoBoneIK(B.upper_armL, B.forearmL, B.handL, wl, L([x + 0.9, 1.0, 0.1])); orientHand(B.handL, fl, tl); curl(B, 'L', { index: 1.0, middle: 1.05, ring: 1.05, pinky: 1.05, thumb: 0.45 }); }
+      B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); o.updateMatrixWorld(true);
+      const Lw = (v) => g.localToWorld(new THREE.Vector3(...v));
+      for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1; const footT = Lw([x + sx * 0.15, 0.6, edgeZ + 0.16]); twoBoneIK(B['thigh' + s], B['shin' + s], B['foot' + s], footT, Lw([x + sx * 0.25, 1.4, edgeZ + 1.2])); const f = B['foot' + s]; aimBoneTo(f, B['toe' + s] || f.children[0] || f, Lw([x + sx * 0.17, 0.53, edgeZ + 0.45])); }
       o.updateMatrixWorld(true);
-      const fit = (name, w, col, bone, off) => { const s = A.models[name]; if (!s || !bone) return null; const c = s.scene.clone(true); c.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(c); wr.scale.setScalar(w / sz.x); const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); wr.position.copy(p).add(new THREE.Vector3(...off)); wr.rotation.x = -0.1; g.add(wr); return wr; };
-      this.mates.push({ m: o, B, carrier: fit('gear_carrier', 0.47, 0x444842, B.spine003, [0, -0.1, 0.03]), helmet: fit('gear_helmet', 0.27, 0x3a3e3a, B.head, [0, 0.12, 0.01]), gun, ph: Math.random() * 6 }); }
+      // carbine held two-handed at a seated low ready, parented to the chest so breathing / jolts carry it with the body
+      const gun = G.previewGun ? G.previewGun('carbine') : null; if (gun) { gun.traverse((q) => { if (q.isMesh && q.material.color) q.material.color.multiplyScalar(1.25); }); B.spine003.add(gun); }
+      const m = { m: o, B, op, carrier: op.carrier, helmet: op.helmet, gun, ph: i * 2.3 + Math.random() * 1.5, look: looks[i], y0: o.position.y, seatQ: {}, seed: i };
+      for (const k in B) m.seatQ[k] = B[k].quaternion.clone();
+      this.mates.push(m); this.poseSeat(m, 0.0, true); });
     this.crew = this.mates[1] || null; if (this.crew) this.crew.x0 = 0.55; this.exitPath = [[0.55, -0.84], [1.3, -0.5], [2.7, -0.35], [3.5, -0.6], [4.4, -2.0], [5.4, -4.0], [5.8, -6.2]];
     // r19: the scene's existing hemisphere light (no new light, no shader change) is lifted while the camera is inside / at the rear, then fades back so the store stays a night scene
     this.hemi = G.scene.children.find((c) => c.isHemisphereLight) || null; if (this.hemi) { this.hemi0 = { i: this.hemi.intensity, g: this.hemi.groundColor.clone(), s: this.hemi.color.clone() }; this.hemiG = new THREE.Color(0x242321); this.hemiS = new THREE.Color(0xa4a8ac); /* neutral, slightly warm ambient: a blue sky tint turned the dark kit pale blue */ }
@@ -93,19 +108,70 @@ export class Intro {
     const sg = this.siren = ctx.createGain(); sg.gain.value = 0.0001; so.connect(sl); sl.connect(sg); sg.connect(AU.master); so.start(); this.oscs.push(so); this.sirenOsc = so; sg.gain.setTargetAtTime(0.05, ctx.currentTime, 0.8);
     setTimeout(() => { if (this.done) return; AU.play('mc_squelch', { vol: 0.5, dur: 0.5 }); const l = 'All units, 2-11 in progress, Quik Stop on 4th. Multiple masked suspects, armed. Hostages inside. SF-04, breaching in 5.'; window.UI && UI.sub('DISPATCH: "' + l + '"', 6); AU.speak(l, { rate: 1.15, pitch: 0.85 }); }, 700); }
   stopAudio(fast) { const ctx = AU.ctx; if (!ctx || !this.eng) return; const tc = fast ? 0.05 : 0.6; this.eng.gain.setTargetAtTime(0.0001, ctx.currentTime, tc); this.tire.gain.setTargetAtTime(0.0001, ctx.currentTime, tc * 0.5); if (this.siren) this.siren.gain.setTargetAtTime(fast ? 0.0001 : 0.035, ctx.currentTime, tc); setTimeout(() => { for (const o of this.oscs) try { o.stop(); } catch (e) {} }, 3000); }
-  skip() { if (this.done) return; this.skipped = true; this.t = T_END; this.update(0); }
+  skip() { if (this.done) return; this.skipped = true; this.finish(); }
+
+  // seated crew pose for time t: base seat + breathing + road jolts + braking brace + head glances + small rifle adjustments, then the two-handed grip
+  poseSeat(m, t, init) {
+    const B = m.B, o = m.m; for (const k in m.seatQ) B[k].quaternion.copy(m.seatQ[k]);
+    const ph = m.ph, moving = t < DRIVE, roll = moving ? 1 - t / DRIVE : 0;
+    // breathing: out of phase per crew member, ~14 breaths/min, chest and shoulders rise a little
+    const br = Math.sin(t * 1.45 + ph); const chest = 0.012 * br;
+    if (B.spine002) B.spine002.rotateX(-chest); if (B.spine003) B.spine003.rotateX(-chest * 0.8);
+    // suspension: small jolts while rolling (follows the truck's own bump), and a forward brace as the truck brakes to a stop
+    const jolt = moving ? (Math.sin(t * 11 + ph * 0.3) * 0.5 + Math.sin(t * 4.3) * 0.5) * (0.4 + roll) : 0;
+    const brake = ss(DRIVE - 1.1, DRIVE - 0.15, t) * (1 - ss(DRIVE + 0.25, DRIVE + 1.1, t));
+    const lean = 0.11 * brake + 0.012 * jolt;
+    if (B.spine001) B.spine001.rotateX(lean * 0.5); if (B.spine002) B.spine002.rotateX(lean * 0.5);
+    o.position.y = m.y0 + 0.004 * jolt - 0.006 * brake;
+    // small weight shifts: torso sway, knees
+    const sway = Math.sin(t * 0.37 + ph * 1.7) * 0.018; if (B.spine001) B.spine001.rotateZ(sway);
+    // head: slow glances - toward the teammate across / beside him, the side windows, and the rear doors as they pull up; different timing per man
+    const sd = m.seed; const g1 = Math.sin(t * 0.31 + sd * 2.1), g2 = Math.sin(t * 0.53 + 1.3 + sd * 0.9);
+    let yaw = 0.55 * g1 * (0.55 + 0.45 * Math.sin(t * 0.17 + sd)) + 0.12 * g2;
+    const rear = ss(DRIVE - 1.6 + sd * 0.5, DRIVE - 0.4 + sd * 0.5, t) * (1 - ss(DRIVE + 1.2 + sd * 0.3, DRIVE + 2.0 + sd * 0.3, t));
+    yaw = yaw * (1 - rear) + (sd === 0 ? 0.62 : 0.5) * rear; // look back toward the rear doors before they open
+    const pitch = 0.06 + 0.05 * Math.sin(t * 0.43 + sd * 1.1) - 0.05 * brake;
+    if (B.neck) { B.neck.rotation.order; B.neck.rotateY(yaw * 0.4); B.neck.rotateX(pitch * 0.4); } if (B.head) { B.head.rotateY(yaw * 0.6); B.head.rotateX(pitch * 0.6); }
+    o.updateMatrixWorld(true);
+    if (m.gun) {
+      // rifle: seated low ready across the chest; slight angle adjustments, tucked a touch closer as the truck slows / brakes
+      const tuck = ss(DRIVE - 2.2, DRIVE, t) * 0.6 + 0.4 * brake;
+      const adj = Math.sin(t * 0.6 + ph) * 0.025;
+      const d = new THREE.Vector3(...SEAT_GUN.d); d.x += adj; d.y += 0.05 * tuck - 0.01 * br + 0.015 * jolt; d.normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); if (SEAT_GUN.roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), SEAT_GUN.roll));
+      // keep the rifle upright (top of the receiver up)
+      { let best = -9, bq = q.clone(); for (let a = 0; a < 6.283; a += 0.025) { const qq = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq); if (up.y > best) { best = up.y; bq = qq; } } q.copy(bq); }
+      const rig = o; rig.updateMatrixWorld(true);
+      const anchor = rig.localToWorld(new THREE.Vector3(SEAT_GUN.p[0], SEAT_GUN.p[1] + 0.006 * br - 0.02 * tuck, SEAT_GUN.p[2] - 0.015 * tuck));
+      const wq = rig.getWorldQuaternion(new THREE.Quaternion()).multiply(q);
+      const H = GRIP_R; const gp = anchor.clone().sub(new THREE.Vector3(...H).applyQuaternion(wq));
+      const par = m.gun.parent; m.gun.quaternion.copy(par.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.gun.position.copy(par.worldToLocal(gp.clone()));
+      m.gun.updateMatrixWorld(true);
+      G.crewRifleGrip(m.op, m.gun, SEAT_POLES);
+    }
+    o.updateMatrixWorld(true);
+  }
   // one teammate stands up once the doors are open and jogs out ahead of the camera (the camera has turned away by then, so the pose swap is not seen)
   startExit(m) { const o = m.m, B = m.B; this.truck.position.x = this.truck.position.x; this.truck.updateMatrixWorld(true); /* a stale truck matrix (e.g. when the clock is jumped) put his kit in the wrong place */ resetBones(Object.values(B)); o.rotation.y = Math.PI / 2; o.position.set(m.x0, 0, -0.84); const clip = THREE.AnimationClip.findByName(A.models.agent_rig.animations, 'Jog_Fwd_Loop'); m.mixer = new THREE.AnimationMixer(o); if (clip) m.mixer.clipAction(clip).play(); m.mixer.update(0); o.updateMatrixWorld(true); const g = this.truck;
-    const stick = (obj, bone, off, q) => { if (!obj || !bone) return; const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); obj.position.copy(p).add(off); obj.quaternion.copy(q); bone.attach(obj); };
-    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.1);
-    stick(m.carrier, B.spine003, new THREE.Vector3(0.03, -0.1, 0), qy.clone().multiply(qx)); stick(m.helmet, B.head, new THREE.Vector3(0.01, 0.12, 0), qy.clone().multiply(qx));
-    if (m.gun) { const gq = m.gun.quaternion.clone(); const gp = new THREE.Vector3(0.02, 1.27, 0.31).applyQuaternion(qy).add(new THREE.Vector3(m.x0, 0, -0.84)); m.gun.position.copy(gp); m.gun.quaternion.copy(qy.clone().multiply(gq)); m.gun.visible = true; B.spine003.attach(m.gun); }
+    // r23 camboot v3: carrier, helmet and gun are already bone-parented on the Customize operator; just stand him up and hold the rifle two-handed
+    if (m.gun) m.gun.visible = true; this.poseJog(m);
     m.d = 0; m.out = true; }
+  // hop-out / jog: rifle at a two-handed low ready across the chest, muzzle down-left, stock tucked into the right shoulder pocket
+  poseJog(m) {
+    if (!m.gun) return; const o = m.m, B = m.B; o.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) B['hand' + s].scale.setScalar(0.88);
+    const d = new THREE.Vector3(...JOG_GUN.d).normalize(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d);
+    { let best = -9, bq = q.clone(); for (let a = 0; a < 6.283; a += 0.025) { const qq = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq); if (up.y + 0.25 * up.z > best) { best = up.y + 0.25 * up.z; bq = qq; } } q.copy(bq); }
+    const anchor = o.localToWorld(new THREE.Vector3(...JOG_GUN.p)); const wq = o.getWorldQuaternion(new THREE.Quaternion()).multiply(q);
+    const gp = anchor.clone().sub(new THREE.Vector3(...GRIP_R).applyQuaternion(wq)); const par = m.gun.parent;
+    m.gun.quaternion.copy(par.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.gun.position.copy(par.worldToLocal(gp.clone())); m.gun.updateMatrixWorld(true);
+    G.crewRifleGrip(m.op, m.gun, JOG_POLES); o.updateMatrixWorld(true);
+  }
   // after the cutscene ends he keeps jogging towards the cruiser for a few more seconds (driven from his own render callback), then drops out of the scene
   runOn(m) { let last = performance.now(); const body = []; m.m.traverse((q) => { if (q.isSkinnedMesh) body.push(q); }); const P = this.exitPath; let tot = 0; for (let i = 0; i < P.length - 1; i++) tot += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
     body[0].onBeforeRender = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (!m.out) return; this.stepExit(m, dt); if (m.d >= tot - 0.05) { m.out = false; m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; } }; }
   stepExit(m, dt) { if (!m.out) return; const P = this.exitPath; m.d += dt * 2.2; let d = m.d, i = 0; while (i < P.length - 2 && d > Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])) { d -= Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); i++; }
-    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = Math.min(1, d / L); m.m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); const want = Math.atan2(b[0] - a[0], b[1] - a[1]); let dy = want - m.m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.m.rotation.y += dy * Math.min(1, dt * 7); m.mixer.update(dt); }
+    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = Math.min(1, d / L); m.m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); const want = Math.atan2(b[0] - a[0], b[1] - a[1]); let dy = want - m.m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.m.rotation.y += dy * Math.min(1, dt * 7); m.mixer.update(dt); this.poseJog(m); }
   update(dt) {
     if (this.done) return true; this.t += dt; const t = this.t; const cam = G.camera; const g = this.truck;
     const k = ease(t / DRIVE); const x = START_X + (END_X - START_X) * k; g.position.x = x; const moving = t < DRIVE; const sp = moving ? (1 - t / DRIVE) : 0;
@@ -118,7 +184,7 @@ export class Intro {
     if (this.roofLight) { this.roofLight.color.setHex(ph ? 0xff1020 : 0x1840ff); this.roofLight.intensity = 30 * Math.max(fl, fr) * (1 - 0.55 * inside); }
     if (this.sirenOsc && AU.ctx) { const now = AU.ctx.currentTime; let f; if (moving) { const u = (t % 3.6) / 3.6; f = 600 + 800 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } else { const u = (t % 0.42) / 0.42; f = 700 + 750 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } this.sirenOsc.frequency.setTargetAtTime(f, now, 0.02); }
     if (this.crew && !this.skipped && !this.crew.out && t > DRIVE + 1.6) this.startExit(this.crew); if (this.crew && this.crew.out) this.stepExit(this.crew, dt);
-    for (const m of this.mates) { if (m.out) continue; const bb = moving ? Math.sin(t * 9 + m.ph) * 0.004 : 0; m.m.position.x += 0; m.m.rotation.z = bb; if (m.gun) m.gun.rotation.z += 0; }
+    for (const m of this.mates) { if (m.out) continue; this.poseSeat(m, t); }
     // doors
     if (t > DRIVE + 0.35 && !this.clank) { this.clank = true; AU.play('mc_magin1', { vol: 1, rate: 0.5 }); AU.play('fd_barge1', { vol: 0.6, rate: 0.6 }); }
     const dk = ease((t - DRIVE - 0.45) / 0.9); for (const d of this.doors) d.piv.rotation.y = d.s * dk * 1.9;
@@ -140,10 +206,101 @@ export class Intro {
     cam.position.y += bob;
     const hy = drift(0.9, 2.3) * 0.012, hp = drift(1.1, 2.9) * 0.008, roll = drift(0.7, 1.9) * 0.010 + (walking || stepping ? Math.sin((t - t0) * 7.5) * 0.012 : 0);
     cam.rotation.set(pitch + bump * 0.5 + hp - bob * 0.3, yaw + hy, (moving ? Math.sin(t * 2.1) * 0.012 : 0) + roll);
-    if (t >= T_END) { this.finish(); return true; }
+    if (t >= T_END) { if (!this.boot) this.startBoot(); this.stepBoot(t - T_END, dt); if (t >= T_END + BOOT_LEN) { this.finish(); return true; } }
     return false;
   }
-  finish() { this.done = true; if (this.hemi) { this.hemi.intensity = this.hemi0.i; this.hemi.groundColor.copy(this.hemi0.g); this.hemi.color.copy(this.hemi0.s); } G.intro = null; this.truck.position.set(END_X, 0, Z); for (const d of this.doors) d.piv.rotation.y = d.s * 1.9; this.strobe.intensity = 0; this.dome.intensity = 0.8; for (const l of this.leds) l.intensity = 1.8; this.fill.intensity = 1.2; this.stopAudio(true); if (this.siren && AU.ctx) this.siren.gain.setTargetAtTime(0.0001, AU.ctx.currentTime, 0.05);
+  // ---------- r23 camboot: bodycam power-on shot ----------
+  buildOperator() {
+    // r23 camboot v2: the real customizable operator from Customize (helmet, knit balaclava, combat shirt, MOLLE carrier, leg holster, tactical gloves),
+    // coloured from the player's current Customize loadout. Built in src/main.js (buildPlayerOperator) and handed over on G.
+    const OPW = G.buildPlayerOperator(); const o = OPW.rig, B = OPW.B, mx = OPW.mixer, carrier = OPW.carrier;
+    o.position.set(OP[0], 0, OP[1]); o.rotation.y = OP_YAW; G.scene.add(o); mx.update(0.3); o.updateMatrixWorld(true);
+    // chest bodycam: Axon-Body-style rounded black unit clipped on the admin pouch at the upper centre of the carrier, big round centre button, status LED on top
+    const cam = new THREE.Group(); cam.name = 'chest_bodycam';
+    const blk = new THREE.MeshStandardMaterial({ color: 0x151617, roughness: 0.45, metalness: 0.2 }), dk = new THREE.MeshStandardMaterial({ color: 0x070708, roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.084, 0.026), blk); cam.add(body);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.076, 0.003), dk); face.position.z = 0.0135; cam.add(face);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0022, 8, 28), new THREE.MeshStandardMaterial({ color: 0x3a3c3e, roughness: 0.4, metalness: 0.5 })); ring.position.set(0, -0.004, 0.0155); cam.add(ring);
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.0145, 0.004, 28), new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.35 })); btn.rotation.x = Math.PI / 2; btn.position.set(0, -0.004, 0.016); cam.add(btn);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 18), new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.08, metalness: 0.6 })); lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.028, 0.016); cam.add(lens);
+    const ledM = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, emissive: 0x000000, roughness: 0.3, toneMapped: false });
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.006, 0.006), ledM); led.position.set(0, 0.0435, 0.006); cam.add(led);
+    const ledF = new THREE.Mesh(new THREE.CircleGeometry(0.0026, 12), ledM); ledF.position.set(0.016, 0.03, 0.0155); cam.add(ledF);
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.012), dk); clip.position.z = -0.018; cam.add(clip);
+    // Customize carrier: front surface at z = 0.131 + k + (y - 0.02) * tan(-0.12); admin pouch front ~ +0.05, so the cam back sits just proud of it
+    const cy = 0.104, FR = Math.tan(-0.12), front = 0.131 + 0.054 + (cy - 0.02) * FR;
+    // bone-parented carrier: its local +Z is the chest front (the old scene-level carrier was turned 180 deg)
+    cam.position.set(0.0, cy, front + 0.0135); cam.rotation.x = -0.12; carrier.add(cam);
+    // natural tactical lighting: a soft neutral key from the front three-quarter, cool rim, low fill - keeps the Customize colours dark and true (not washed grey)
+    const key = new THREE.SpotLight(0xfff1e0, 9, 7, 0.7, 0.7, 1.4); key.position.set(OP[0] + 0.9, 2.7, OP[1] - 2.0); key.target.position.set(OP[0], 1.35, OP[1]); G.scene.add(key); G.scene.add(key.target);
+    const rim = new THREE.PointLight(0xbfd4ff, 1.4, 4, 1.6); rim.position.set(OP[0] - 1.1, 2.1, OP[1] + 1.0); G.scene.add(rim);
+    const fillL = new THREE.PointLight(0xffe8d2, 1.2, 4, 1.6); fillL.position.set(OP[0] - 0.9, 1.5, OP[1] - 1.6); G.scene.add(fillL);
+    this.op = { o, B, mx, bala: OPW.bala, carrier, cam, ledM, helmet: OPW.helmet, key, rim, fillL, OPW };
+    measureHand(B, 'R'); measureHand(B, 'L');
+  }
+  placeGear() {
+    const P = this.op; if (!P) return; if (G.paintPlayerOperator) G.paintPlayerOperator(P.OPW); /* live: follows the player's Customize colours */
+  }
+  startBoot() {
+    this.boot = true; this.beeped = false; this.clicked = false;
+    try { this.buildOperator(); } catch (e) { console.warn('camboot operator', e); this.op = null; }
+    // the teammate who jogged ahead would stand in the shot: park him out of frame
+    if (this.siren && AU.ctx) this.siren.gain.setTargetAtTime(0.02, AU.ctx.currentTime, 0.3);
+    document.body.classList.add('camboot');
+  }
+  beep() { const ctx = AU.ctx; if (!ctx) return; const t0 = ctx.currentTime + 0.01;
+    // crisp electronic double-beep (two short rising piezo tones), non-speech
+    for (const [dt0, f] of [[0, 2637], [0.13, 3136]]) { const o = ctx.createOscillator(), g = ctx.createGain(), hp = ctx.createBiquadFilter(); o.type = 'square'; o.frequency.setValueAtTime(f, t0 + dt0); hp.type = 'highpass'; hp.frequency.value = 900;
+      g.gain.setValueAtTime(0.0001, t0 + dt0); g.gain.exponentialRampToValueAtTime(0.16, t0 + dt0 + 0.006); g.gain.setValueAtTime(0.16, t0 + dt0 + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt0 + 0.085);
+      o.connect(hp); hp.connect(g); g.connect(AU.master); o.start(t0 + dt0); o.stop(t0 + dt0 + 0.1); } }
+  stepBoot(u, dt) {
+    const cam = G.camera; const P = this.op;
+    // truck stays parked, lights keep flashing
+    const g = this.truck; g.position.set(END_X, 0, Z); g.rotation.z = 0;
+    const fp = flashPattern(performance.now() / 1000); this.strobe.color.setHex(fp[0] >= fp[1] ? 0xff1020 : 0x1840ff); this.strobe.intensity = 1.0 + 2.6 * Math.max(fp[0], fp[1]);
+    if (this.roofLight) { this.roofLight.color.setHex(fp[0] >= fp[1] ? 0xff1020 : 0x1840ff); this.roofLight.intensity = 30 * Math.max(fp[0], fp[1]); }
+    if (this.crew && this.crew.out) { this.stepExit(this.crew, dt); } // the teammate keeps jogging on his exit path (already past the truck by now)
+    if (!P) return;
+    P.mx.update(dt); P.o.updateMatrixWorld(true);
+    const B = P.B;
+    // look down at the chest cam, then back up
+    const look = ss(0.05, 0.5, u) * (1 - ss(1.45, 1.85, u));
+    if (B.neck) B.neck.rotateX(0.28 * look); if (B.head) B.head.rotateX(0.42 * look);
+    P.o.updateMatrixWorld(true); this.placeGear();
+    const C = P.cam.localToWorld(new THREE.Vector3(0, -0.004, 0.02));
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(P.cam.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize(); const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize(); // right = fwd x up
+    // reach: right hand comes up from the rifle/low ready to the centre button, presses, holds, drops away
+    const reach = ss(0.25, 0.85, u) * (1 - ss(1.35, 1.75, u));
+    const press = ss(0.85, 0.98, u) * (1 - ss(1.15, 1.3, u));
+    const chestR = B.upper_armR.parent ? B.upper_armR.getWorldPosition(new THREE.Vector3()) : C.clone();
+    const side = Math.sign(chestR.clone().sub(C).dot(right)) || 1;
+    const rest = C.clone().addScaledVector(right, 0.3 * side).add(new THREE.Vector3(0, -0.42, 0)).addScaledVector(fwd, 0.12);
+    const tgtBtn = C.clone().addScaledVector(fwd, 0.06 - 0.01 * press).add(new THREE.Vector3(0, -0.085, 0)).addScaledVector(right, 0.06 * side); /* r23 camboot v2: wrist below the bodycam, extended index fingertip reaches up onto the centre button so the unit + LED stay visible */
+    const tgt = rest.lerp(tgtBtn, reach); tgt.y += Math.sin(reach * Math.PI) * 0.05;
+    const pole = chestR.clone().addScaledVector(right, 0.35 * side).add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(fwd, 0.35);
+    twoBoneIK(B.upper_armR, B.forearmR, B.handR, tgt, pole);
+    { const fd = new THREE.Vector3(0, 1, 0).addScaledVector(fwd, -0.45).addScaledVector(right, -0.15 * side).normalize(); const td = fwd.clone().negate().addScaledVector(right, -0.2 * side).normalize(); /* palm faces the chest */ orientHand(B.handR, fd, td); } /* fingers point up at the button, back of the glove toward the camera */
+    const c = 0.35 + 1.0 * reach; curl(B, 'R', { index: [0.05, 0.08 + 0.5 * (1 - reach), 0.05], middle: c, ring: c + 0.1, pinky: c + 0.15, thumb: 0.3 });
+    P.o.updateMatrixWorld(true); this.placeGear();
+    // LED: off -> on press: red blink, then solid/green recording blink
+    const on = u >= 0.97; if (on && !this.beeped) { this.beeped = true; this.beep(); }
+    if (u >= 0.9 && !this.clicked) { this.clicked = true; AU.play('mc_dry', { vol: 0.35, rate: 1.4 }); }
+    let col = 0x000000, inten = 0; if (on) { const tt = u - 0.97; if (tt < 0.3) { col = 0xff2a14; inten = (Math.floor(tt * 12) % 2) ? 0.6 : 3.0; } else { col = 0x28ff48; inten = (Math.floor((tt - 0.3) * 3) % 2) ? 2.6 : 0.9; } }
+    P.ledM.emissive.setHex(col); P.ledM.color.setHex(on ? col : 0x1a1a1a); P.ledM.emissiveIntensity = inten;
+    // camera: swing from the hop-out eye view round to a chest-height three-quarter front shot, push in
+    const eye = g.localToWorld(new THREE.Vector3(3.8, 1.62, 0.9));
+    const k = ss(0, 0.45, u), push = ss(0.3, 1.7, u);
+    // r23 camboot v2: closer medium close-up (head, shoulders, chest) three-quarter view
+    const shot = C.clone().addScaledVector(fwd, 0.66 - 0.06 * push).addScaledVector(right, 0.36 * side).add(new THREE.Vector3(0, 0.12 - 0.04 * push, 0));
+    cam.position.copy(eye).lerp(shot, k);
+    const lookAt = eye.clone().addScaledVector(new THREE.Vector3(Math.sin(0.12), 0, Math.cos(0.12)).negate(), 3).lerp(C.clone().add(new THREE.Vector3(0, 0.1 - 0.02 * push, 0)), k);
+    cam.up.set(0, 1, 0); cam.lookAt(lookAt); cam.rotation.z += Math.sin(u * 1.7) * 0.006;
+  }
+  clearBoot() {
+    document.body.classList.remove('camboot');
+    if (this.op) { const P = this.op; G.scene.remove(P.o); if (P.fillL) G.scene.remove(P.fillL); if (P.key) { G.scene.remove(P.key); G.scene.remove(P.key.target); } if (P.rim) G.scene.remove(P.rim); this.op = null; }
+  }
+  finish() { this.done = true; this.clearBoot(); if (this.hemi) { this.hemi.intensity = this.hemi0.i; this.hemi.groundColor.copy(this.hemi0.g); this.hemi.color.copy(this.hemi0.s); } G.intro = null; this.truck.position.set(END_X, 0, Z); for (const d of this.doors) d.piv.rotation.y = d.s * 1.9; this.strobe.intensity = 0; this.dome.intensity = 0.8; for (const l of this.leds) l.intensity = 1.8; this.fill.intensity = 1.2; this.stopAudio(true); if (this.siren && AU.ctx) this.siren.gain.setTargetAtTime(0.0001, AU.ctx.currentTime, 0.05);
     if (this.roofLight) { const rl = this.roofLight; rl.onBeforeRender = () => { const f = flashPattern(performance.now() / 1000); rl.color.setHex(f[0] >= f[1] ? 0xff1020 : 0x1840ff); rl.intensity = 26 * Math.max(f[0], f[1]); }; }
     for (const m of this.mates) { if (m === this.crew && m.out) { this.runOn(m); continue; } m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; }
     for (const o of this.hide) o.visible = true; document.body.classList.remove('intro'); const P = G.player; if (P) { P.pos.set(END_X + 3.8, 0, Z + 0.9); P.yaw = 0.12; P.pitch = -0.04; } if (G.arsenal) G.arsenal.equipT = 0.45; this.onDone && this.onDone(); }
