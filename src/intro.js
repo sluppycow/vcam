@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { G, A, pbr, addBox } from './state.js';
 import { AU } from './audio.js';
-import { buildBearCat, flashPattern } from './vehicles.js';
+import { buildBearCat, flashPattern, vehicleEnv } from './vehicles.js';
 import { cloneRig, tintRig, twoBoneIK, aimBoneTo, measureHand, orientHand, curl, resetBones } from './fparms.js';
 const END_X = -3, Z = 22.5, START_X = 30, DRIVE = 6.2, T_END = 9.6;
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
@@ -18,7 +18,8 @@ export class Intro {
     const outer = pbr('painted_metal_shutter', { rx: 3, ry: 1, color: 0x2c302b, metal: 0.12, rough: 0.82, env: 0.08 }); const inner = pbr('painted_metal_shutter', { rx: 2, ry: 1, color: 0x3c403e, metal: 0.1, rough: 0.85, env: 0.08 }); const floorM = pbr('blue_metal_plate', { rx: 2, ry: 1, color: 0x4c4f50, metal: 0.15, rough: 0.8, env: 0.08 });
     const add = (geo, m, x, y, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.receiveShadow = true; p.add(o); return o; };
     // exterior armoured hull (only its outside faces render) + cab
-    const win = new THREE.MeshStandardMaterial({ color: 0x080a0c, metalness: 0.9, roughness: 0.1, envMapIntensity: 1 });
+    // r23 vehicles: rear-door ballistic glass is real tinted glass now (reflective outside, see-through from the troop bay)
+    const win = new THREE.MeshPhysicalMaterial({ color: 0x060a0e, metalness: 0.2, roughness: 0.03, clearcoat: 1.0, clearcoatRoughness: 0.02, envMap: vehicleEnv(), envMapIntensity: 1.0, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
     // exterior: realistic Lenco BearCat style armoured truck (src/vehicles.js), built with +Z = front and turned so the nose points to -X
     const bc = this.bc = buildBearCat(g, {}); bc.rotation.y = -Math.PI / 2;
     // r23: the troop bay was too short: the back of the solid cab (BearCat z = 0.95 -> truck x = -0.95) stood inside the bay and cut through the front seated operator.
