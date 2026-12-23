@@ -3,6 +3,8 @@ import { buildMap } from './map.js';
 import { spawnPeople } from './suspects.js';
 import { buildHouseMap, spawnHousePeople } from './level_house.js';
 import { buildWarehouseMap, spawnWarehousePeople } from './level_warehouse.js';
+import { buildMotelMap, spawnMotelPeople } from './level_motel.js';
+import { buildBankMap, spawnBankPeople } from './level_bank.js';
 import { resetWorldLife } from './worldlife.js';
 
 export const LEVELS = [
@@ -50,6 +52,36 @@ export const LEVELS = [
     spawns: [[0.0, 14.5, 0.0], [1.3, 14.7, 0.0], [-1.3, 14.7, 0.0], [0.65, 15.8, 0.0]],
     build: (q) => buildWarehouseMap(q),
     spawnPeople: () => spawnWarehousePeople(),
+  },
+  {
+    id: 'motel',
+    num: '04',
+    short: 'MOTEL',
+    name: 'STARLIGHT MOTEL',
+    address: '412 ROUTE 66',
+    code: '417',
+    kick: '417 SHOTS FIRED · STARLIGHT MOTEL · 412 ROUTE 66',
+    call: '417 BARRICADED CREW · STARLIGHT MOTEL · COURTYARD & ROOMS',
+    dispatch: 'Dispatch to SF-Unit 04: Shots fired and armed suspects barricaded across the Starlight Motel courtyard, 412 Route 66. Clerk and guests reported held in rooms. Clear every room.',
+    spawn: [1.0, 14.5, 0.12],
+    spawns: [[1.0, 14.5, 0.12], [2.4, 14.7, 0.12], [-0.4, 14.7, 0.12], [1.6, 15.9, 0.12]],
+    build: (q) => buildMotelMap(q),
+    spawnPeople: () => spawnMotelPeople(),
+  },
+  {
+    id: 'bank',
+    num: '05',
+    short: 'METRO BANK',
+    name: 'FIRST METRO BANK',
+    address: '200 COMMERCE AVE',
+    code: '211',
+    kick: '211 BANK ROBBERY · FIRST METRO BANK · 200 COMMERCE AVE',
+    call: '2-11 AFTER-HOURS HEIST · FIRST METRO BANK · VAULT BREACH',
+    dispatch: 'Dispatch to SF-Unit 04: Silent alarm at First Metro Bank, 200 Commerce Avenue. Armed crew inside the teller lobby and vault corridor, staff held hostage. Move in carefully.',
+    spawn: [0.0, 15.2, 0.0],
+    spawns: [[0.0, 15.2, 0.0], [1.4, 15.4, 0.0], [-1.4, 15.4, 0.0], [0.7, 16.5, 0.0]],
+    build: (q) => buildBankMap(q),
+    spawnPeople: () => spawnBankPeople(),
   },
 ];
 

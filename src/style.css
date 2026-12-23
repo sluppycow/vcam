@@ -330,9 +330,8 @@ body.intro #squadHud{display:none!important}
 .coopCode{flex:1;font:800 28px/1 var(--mono);letter-spacing:6px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(240,240,234,.45);padding:8px 12px;text-align:center}
 .coopSm{min-height:44px;min-width:68px;border:1px solid rgba(240,240,234,.5);background:rgba(255,255,255,.07);color:#f0f0e8;font:700 11px/1 var(--mono);letter-spacing:1.5px;cursor:pointer}
 .coopSm:hover,.coopSm:active{background:#eeeee6;color:#000}
-.coopLvls{display:flex;gap:0;border:1px solid rgba(240,240,234,.35)}
-.coopLvls .clv{flex:1;min-height:44px;border:0;border-right:1px solid rgba(240,240,234,.22);background:transparent;color:rgba(236,236,230,.75);font:700 10px/1 var(--mono);letter-spacing:.6px;cursor:pointer;padding:0 4px;white-space:nowrap}
-.coopLvls .clv:last-child{border-right:0}
+.coopLvls{display:flex;flex-wrap:wrap;gap:0;border:1px solid rgba(240,240,234,.35)}
+.coopLvls .clv{flex:1 1 33%;min-width:0;min-height:44px;border:0;border-right:1px solid rgba(240,240,234,.22);border-bottom:1px solid rgba(240,240,234,.22);background:transparent;color:rgba(236,236,230,.75);font:700 9.5px/1 var(--mono);letter-spacing:.4px;cursor:pointer;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .coopLvls .clv.sel{background:#eeeee6;color:#000}
 .coopJoinRow{display:flex;gap:8px}
 #coopJoinCode{flex:1;height:44px;background:rgba(255,255,255,.06);border:1px solid rgba(240,240,234,.5);color:#fff;font:800 22px/1 var(--mono);letter-spacing:6px;text-align:center;text-transform:uppercase;outline:none}
@@ -367,4 +366,9 @@ body.intro #squadHud{display:none!important}
   .coopCode{font-size:22px;padding:6px 8px;letter-spacing:4px}
   .crSlot{min-height:30px;padding:3px 7px}
   .coopFoot{padding-top:5px}
+}
+
+@media (max-width:960px){
+  .mcall{gap:6px}
+  .lvlSel .lv{padding:0 6px;font-size:9.5px;letter-spacing:.5px}
 }
