@@ -260,20 +260,67 @@ function chinStrap(rig, B, helmet, bala) { const H = B.head; if (!H || !helmet) 
   const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); const mat = new THREE.MeshStandardMaterial({ color: 0x1a1a18, roughness: 0.85, side: THREE.DoubleSide });
   const g = new THREE.Group(); g.add(new THREE.Mesh(ge, mat)); const lo = S.reduce((a, q) => (q.p.y < a.p.y ? q : a)); const bk = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.012, 0.005), new THREE.MeshStandardMaterial({ color: 0x2c2c2a, roughness: 0.5 })); bk.position.copy(lo.p).addScaledVector(lo.o, 0.002); bk.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, lo.n.clone().cross(X).normalize().negate(), lo.o.clone().normalize())); g.add(bk);
   let mn = 9; for (const q of S) for (const p of pts) mn = Math.min(mn, q.p.distanceTo(p)); H.updateMatrixWorld(true); let me = 9; for (const p of earPts) for (const q of S) me = Math.min(me, q.p.distanceTo(p)); for (const e of EA) { const P = e.geometry.attributes.position, w = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { w.fromBufferAttribute(P, i).applyMatrix4(e.matrix); for (const q of S) me = Math.min(me, q.p.distanceTo(w)); } } g.userData.fit = { samples: S.length, tris: idx.length / 3 + 12, minClearMM: +((mn - TH / 2) * 1000).toFixed(1), earClearMM: +((me - W) * 1000).toFixed(1), harnessVertsRerouted: EA.cut || 0 }; H.add(g); window.VCAM.strap = g; }
-// r23 camboot v3: extra limb armour on the Customize operator - tactical deltoid / shoulder pads (sleek moulded upper-arm plates with two straps)
-// and elbow pads matching the knee pads. Parented to the limb bones; painted with the vest colour (userData.armorMats on the rig).
-function limbArmor(rig, B) { const pts = limbPts(rig, /upper_arm|forearm/); const mats = [];
-  const shell = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.82, metalness: 0, envMapIntensity: 0.3 }); const strap = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.95, metalness: 0 }); mats.push(shell, strap); rig.userData.armorMats = mats;
-  for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1;
-    // shoulder / deltoid pad: domed rounded plate over the outer upper arm, just below the shoulder seam, two horizontal straps around the arm
-    const sp = new THREE.Group(); const dome = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); dome.rotateX(Math.PI / 2); dome.scale(0.046, 0.066, 0.018); sp.add(new THREE.Mesh(dome, shell));
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.12, 5, 20), strap); rim.scale.set(0.05, 0.072, 0.03); sp.add(rim);
-    for (const dy of [-0.04, 0.035]) { const st = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 5, 18), strap); st.rotation.x = Math.PI / 2; st.scale.set(1, 1, 0.9); st.position.set(0, dy, -0.04); sp.add(st); }
-    onLimb(rig, B, pts, 'upper_arm' + s, 0.28, new THREE.Vector3(sx, 0.15, 0.25), 0.004, sp);
-    // elbow pad: same construction as the knee pad, smaller, on the point of the elbow (back of the arm)
-    const ep = new THREE.Group(); const ed = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2); ed.rotateX(Math.PI / 2); ed.scale(0.032, 0.044, 0.014); const em = new THREE.Mesh(ed, shell); em.position.z = 0.004; ep.add(em);
-    const er = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2, 5, 18), strap); er.scale.set(0.04, 0.054, 0.035); ep.add(er);
-    onLimb(rig, B, pts, 'forearm' + s, 0.06, new THREE.Vector3(0, 0, -1), 0.0, ep); }
+// r23 camboot v4: limb armour fitted to the measured sleeve. The body skin is taken in BIND pose (bindMatrix + inverse bind matrices), so the fit does not
+// depend on the idle pose the rig happens to be in. Cross-sections of the arm are cut every 5 mm along the bone axis (+Y, elbow at y = 0.259 on the upper arm),
+// turned into a radial outline around the section centre, and the pads/straps are built as surfaces offset 3-6 mm outside that outline. Parented to the limb bones.
+function armOutline(rig, bone, side, y0, y1) {
+  let body = null; rig.traverse((m) => { if (m.isSkinnedMesh && m.name === 'Body') body = m; }); if (!body) return null;
+  const sk = body.skeleton, bi = sk.bones.indexOf(bone); if (bi < 0) return null; const G = body.geometry, n = G.attributes.position.count, si = G.attributes.skinIndex, sw = G.attributes.skinWeight;
+  const toBone = new THREE.Matrix4().multiplyMatrices(sk.boneInverses[bi], body.bindMatrix); const P = [], ok = new Uint8Array(n); const v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) { P.push(v.fromBufferAttribute(G.attributes.position, i).applyMatrix4(toBone).clone()); let bw = 0; for (let k = 0; k < 4; k++) { const nm = sk.bones[si.getComponent(i, k)].name; if (nm.endsWith(side) && /(upper_arm|forearm|hand)/.test(nm)) bw += sw.getComponent(i, k); } ok[i] = bw > 0.3 ? 1 : 0; }
+  const I = G.index ? G.index.array : null, nt = I ? I.length / 3 : n / 3; const NA = 32, STEP = 0.005, rows = [];
+  for (let y = y0; y <= y1 + 1e-6; y += STEP) { const pts = [];
+    for (let t = 0; t < nt; t++) { const id = [I ? I[t * 3] : t * 3, I ? I[t * 3 + 1] : t * 3 + 1, I ? I[t * 3 + 2] : t * 3 + 2]; if (!id.some((i) => ok[i])) continue;
+      for (let e = 0; e < 3; e++) { const A = P[id[e]], C = P[id[(e + 1) % 3]]; if ((A.y > y) === (C.y > y)) continue; const f = (y - A.y) / (C.y - A.y); const x = A.x + (C.x - A.x) * f, z = A.z + (C.z - A.z) * f; if (Math.hypot(x, z) < 0.125) pts.push([x, z]); } }
+    if (pts.length < 6) { rows.push(null); continue; }
+    const cx = (Math.min(...pts.map((p) => p[0])) + Math.max(...pts.map((p) => p[0]))) / 2, cz = (Math.min(...pts.map((p) => p[1])) + Math.max(...pts.map((p) => p[1]))) / 2;
+    const R = new Array(NA).fill(0); for (const [x, z] of pts) { const a = Math.atan2(z - cz, x - cx), r = Math.hypot(x - cx, z - cz); const u = ((a / (Math.PI * 2)) * NA + NA) % NA, k0 = Math.floor(u), fr = u - k0; /* spread to the two nearest bins */ R[k0 % NA] = Math.max(R[k0 % NA], r); R[(k0 + 1) % NA] = Math.max(R[(k0 + 1) % NA], r * (0.92 + 0.08 * fr)); }
+    for (let it = 0; it < NA; it++) for (let k = 0; k < NA; k++) if (!R[k]) { const a = R[(k + NA - 1) % NA], b = R[(k + 1) % NA]; if (a && b) R[k] = (a + b) / 2; else if (a || b) R[k] = a || b; }
+    rows.push({ y, cx, cz, R }); }
+  // smooth the outline around the arm and along it (never shrink below the measured skin: take the max of raw and smoothed per bin)
+  const good = rows.filter(Boolean); if (good.length < 2) return null;
+  for (const r of good) { const S = r.R.map((x, k) => (r.R[(k + NA - 1) % NA] + 2 * x + r.R[(k + 1) % NA]) / 4); r.R = S.map((x, k) => Math.max(x, r.R[k] * 0.985)); }
+  const sm = (key) => { for (let it = 0; it < 2; it++) { const C = good.map((r) => r[key]); good.forEach((r, i) => { const a = C[Math.max(0, i - 1)], b = C[Math.min(C.length - 1, i + 1)]; r[key] = Array.isArray(a) ? a.map((x, k) => (x + 2 * C[i][k] + b[k]) / 4) : (a + 2 * C[i] + b) / 4; }); } }; sm('cx'); sm('cz'); sm('R');
+  const at = (y) => { let i = 0; while (i < good.length - 2 && good[i + 1].y < y) i++; const a = good[i], b = good[i + 1]; const f = Math.max(0, Math.min(1, (y - a.y) / (b.y - a.y))); return { cx: a.cx + (b.cx - a.cx) * f, cz: a.cz + (b.cz - a.cz) * f, R: a.R.map((x, k) => x + (b.R[k] - x) * f) }; };
+  const rad = (sec, a) => { const u = ((a / (Math.PI * 2)) * NA + NA * 2) % NA, k0 = Math.floor(u), f = u - k0; return sec.R[k0 % NA] * (1 - f) + sec.R[(k0 + 1) % NA] * f; };
+  // point on the sleeve outline at axial y and angle a, pushed out by 'off' metres along the radial direction
+  return (y, a, off) => { const s = at(y), r = rad(s, a) + off; return new THREE.Vector3(s.cx + Math.cos(a) * r, y, s.cz + Math.sin(a) * r); };
+}
+// closed shell: outer + inner surface over a (angle x axial) grid, with side walls; 'thk' returns thickness, 'off' the inner clearance, both functions of (u, v) in 0..1
+function armShell(S, a0, a1, y0, y1, off, thk, NU = 18, NV = 12) { const pos = [], idx = []; const N = (NU + 1) * (NV + 1);
+  for (let layer = 0; layer < 2; layer++) for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const u = i / NU, v = j / NV; const p = S(y0 + (y1 - y0) * v, a0 + (a1 - a0) * u, off(u, v) + (layer ? thk(u, v) : 0)); pos.push(p.x, p.y, p.z); }
+  const id = (layer, i, j) => layer * N + j * (NU + 1) + i;
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = id(1, i, j), b = id(1, i + 1, j), c = id(1, i, j + 1), d = id(1, i + 1, j + 1); idx.push(a, c, b, b, c, d); const e = id(0, i, j), f = id(0, i + 1, j), g = id(0, i, j + 1), h = id(0, i + 1, j + 1); idx.push(e, f, g, f, h, g); }
+  const wall = (p, q, r, s) => idx.push(p, q, r, q, s, r);
+  for (let j = 0; j < NV; j++) { wall(id(0, 0, j), id(0, 0, j + 1), id(1, 0, j), id(1, 0, j + 1)); wall(id(1, NU, j), id(1, NU, j + 1), id(0, NU, j), id(0, NU, j + 1)); }
+  for (let i = 0; i < NU; i++) { wall(id(0, i, 0), id(1, i, 0), id(0, i + 1, 0), id(1, i + 1, 0)); wall(id(0, i, NV), id(0, i + 1, NV), id(1, i, NV), id(1, i + 1, NV)); }
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; }
+// full ring strap around the sleeve
+function armStrap(S, y, hw, off, thk, NA = 36) { const pos = [], idx = [];
+  for (let k = 0; k < NA; k++) { const a = k / NA * Math.PI * 2; for (const [o, dy] of [[off, -hw], [off, hw], [off + thk, hw], [off + thk, -hw]]) { const p = S(y + dy, a, o); pos.push(p.x, p.y, p.z); } }
+  for (let k = 0; k < NA; k++) { const k2 = (k + 1) % NA; for (let e = 0; e < 4; e++) { const a = k * 4 + e, b = k * 4 + ((e + 1) % 4), c = k2 * 4 + e, d = k2 * 4 + ((e + 1) % 4); idx.push(a, c, b, b, c, d); } }
+  const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; }
+function limbArmor(rig, B) { const mats = [];
+  const shell = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.78, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide }); const strap = new THREE.MeshStandardMaterial({ color: 0x151614, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }); const border = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.98, metalness: 0, side: THREE.DoubleSide }); mats.push(shell, strap, border); rig.userData.armorMats = mats;
+  const edge = (u, v) => { const e = Math.min(u, 1 - u, v, 1 - v); return Math.min(1, e / 0.16); }; /* 0 at the rim, 1 inside */
+  for (const s of ['L', 'R']) { const out = s === 'L' ? Math.PI : 0; /* outer (lateral) side of the arm in bone space: -X on the left arm, +X on the right */
+    // shoulder / deltoid pad: low-profile contoured shell over the outer deltoid, from just under the shoulder seam down to the top of the sleeve pocket, one elastic strap round the arm
+    const ub = B['upper_arm' + s]; const SU = ub && armOutline(rig, ub, s, -0.03, 0.2);
+    if (SU) { const g = new THREE.Group(); g.name = 'deltoidPad' + s; const half = 68 * Math.PI / 180, y0 = -0.004, y1 = 0.04;
+      g.add(new THREE.Mesh(armShell(SU, out - half - 0.1, out + half + 0.1, y0 - 0.006, y1 + 0.006, () => 0.0022, (u, v) => 0.0016 + 0.0012 * edge(u, v), 20, 10), border)); /* padded fabric backing a little wider than the shell */
+      g.add(new THREE.Mesh(armShell(SU, out - half, out + half, y0, y1, (u, v) => 0.0042, (u, v) => 0.0018 + 0.0042 * edge(u, v) ** 0.7), shell));
+      g.add(new THREE.Mesh(armStrap(SU, 0.02, 0.0075, 0.0026, 0.0028), strap));
+      ub.add(g); }
+    // elbow pad: contoured cap over the point of the elbow (back of the arm, bone -Z), on the forearm bone so it follows the olecranon when the elbow bends; two straps
+    const fb = B['forearm' + s]; const SF = fb && armOutline(rig, fb, s, -0.07, 0.1);
+    if (SF) { const g = new THREE.Group(); g.name = 'elbowPad' + s; const back = -Math.PI / 2, half = 62 * Math.PI / 180, y0 = -0.034, y1 = 0.046;
+      g.add(new THREE.Mesh(armShell(SF, back - half - 0.12, back + half + 0.12, y0 - 0.007, y1 + 0.007, () => 0.0022, (u, v) => 0.0016 + 0.0012 * edge(u, v), 20, 12), border));
+      g.add(new THREE.Mesh(armShell(SF, back - half, back + half, y0, y1, (u, v) => 0.0042, (u, v) => 0.0018 + 0.005 * edge(u, v) ** 0.7), shell));
+      g.add(new THREE.Mesh(armStrap(SF, 0.058, 0.007, 0.0026, 0.0028), strap)); /* forearm-side strap */
+      fb.add(g);
+      /* upper-arm-side strap: built on the upper-arm outline just above the elbow and parented to the upper arm, so it stays on the sleeve when the elbow bends
+         (a strap above the joint that is rigid with the forearm swings off the back of the arm as soon as the elbow flexes) */
+      const SUx = ub && armOutline(rig, ub, s, 0.17, 0.29); if (SUx) { const g2 = new THREE.Group(); g2.name = 'elbowStrapU' + s; g2.add(new THREE.Mesh(armStrap(SUx, 0.222, 0.007, 0.0026, 0.0028), strap)); ub.add(g2); } } }
 }
 let pv_back = null;
 function initPreview() {
