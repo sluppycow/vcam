@@ -402,3 +402,8 @@ body.intro #squadHud{display:none!important}
 /* r26: half-width weapon groups - let long gun names wrap instead of pushing past the panel edge */
 .wgrid .chip{min-width:0}
 .wgrid .chip span{white-space:normal;text-align:center;overflow:visible;text-overflow:clip}
+/* r26 merge: 5 primaries + 4 sidearms in the half-width weapon groups - let the grid columns shrink and the chips wrap so M9A3 is not pushed off the panel edge */
+.wgrid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.wgrid .grp,.wgrid .chips{min-width:0}
+.wgrid .chips{flex-wrap:wrap}
+.wgrid .chips .chip{flex:1 1 44px}
