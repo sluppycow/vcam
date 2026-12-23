@@ -23,6 +23,7 @@ import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips
 import { updateWorldLife } from './worldlife.js';
 import { installBWLook } from './bwpass.js';
 import { tracker } from './tracker.js'; // r23 HUD
+import { buildBearCat } from './vehicles.js';
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
@@ -65,9 +66,12 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
 const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
 const bwLook = installBWLook(composer, renderer); G.bwLook = bwLook;
 const urlLook = (location.search.match(/[?&]look=(bw|color)/) || [])[1]; if (urlLook) G.settings.look = urlLook;
-// r23 camboot: the bodycam is off until the operator switches it on after hopping out of the BearCat, so the intro + power-on shot render clean colour
+// r23 camboot + r23 menu: bodycam is off during BearCat intro + power-on shot (clean colour, no REC HUD), and Customize bay renders in clear colour even when B&W EDGE is chosen
+let custOpen = false;
 const camOff = () => !!G.intro || !!G.camBootPending;
-const applyLook = () => { const off = camOff(); const on = G.settings.look !== 'color' && !off; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; bc.uniforms.uBypass.value = off ? 1 : 0; document.body.classList.toggle('camoff', off); }; applyLook(); G.applyLook = applyLook;
+const applyLook = () => { const off = camOff(); const on = G.settings.look !== 'color' && !off && !custOpen; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; bc.uniforms.uBypass.value = off ? 1 : 0; document.body.classList.toggle('camoff', off); syncMenuLook(); };
+function syncMenuLook() { const c = G.settings.look === 'color'; document.querySelectorAll('.lk').forEach((b) => b.classList.toggle('sel', b.dataset.look === (c ? 'color' : 'bw'))); const m = $('mLook'); if (m) m.textContent = c ? 'COLOR' : 'B&W EDGE'; }
+applyLook(); G.applyLook = applyLook;
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); bwLook.resize(); }
 addEventListener('resize', resize); resize();
 
@@ -86,12 +90,41 @@ function pause(fromLock) { if (!started || G.ending) return; if (paused && !from
 function resume() { paused = false; G.playing = true; show('settings', false); lock(); AU.resume(); }
 // ---------- customize ----------
 let pv = null;
+// r23 menu: Operator & Loadout Bay. Tabs map 1:1 to the real loadout keys (armor, helmet, bala, uniform, gloves, primary + side).
+let custTab = 'armor';
+const CUST_TABS = [['armor', 'ARMOR'], ['helmet', 'HELMET'], ['bala', 'HEAD'], ['uniform', 'UNIFORM'], ['gloves', 'GLOVES'], ['weapons', 'WEAPONS']];
+const GLOVE_NAMES = { black: 'Matte Black', coyote: 'Coyote Tan', ranger: 'Ranger Green', grey: 'Wolf Grey' };
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const PRIM = { carbine: '5.56 TACTICAL CARBINE', shotgun: '12GA TACTICAL SHOTGUN' }, SIDE = { pistol: '9MM TACTICAL PISTOL', service: 'STEEL SERVICE PISTOL' };
+function custInfo(key) { // [display name, swatch colour or null]
+  const v = LO[key];
+  if (key === 'gloves') return [(GLOVE_NAMES[v] || v).toUpperCase(), GLOVES[v] ?? GLOVES.black];
+  if (key === 'uniform') { const U = UNIFORMS[v] || UNIFORMS.ranger; return [U[0].toUpperCase(), U[2]]; }
+  if (key === 'bala') return [v === 'off' ? 'NONE · BUZZ CUT' : 'BLACK KNIT BALACLAVA', v === 'off' ? null : 0x141414];
+  if (key === 'primary') return [PRIM[v] || v, null];
+  if (key === 'side') return [SIDE[v] || v, null];
+  const C = COLORS[v] || COLORS.black; return [C[0].toUpperCase(), C[1]];
+}
 function buildCust() {
-  const o = $('custOpts'); const grp = (label, key, opts) => '<div class="grp"><div class="gl">' + label + '</div>' + opts.map(([k, n, c]) => '<button class="opt' + (LO[key] === k ? ' sel' : '') + '" data-k="' + key + '" data-v="' + k + '">' + (c !== undefined ? '<span class="sw"><i style="background:#' + c.toString(16).padStart(6, '0') + '"></i>' + n + '</span>' : n) + '</button>').join('') + '</div>';
-  const col = (keys) => keys.map((k) => [k, COLORS[k][0], COLORS[k][1]]);
-  o.innerHTML = '<div class="gl" style="color:#ff4a3a">SPECIAL FORCES OPERATOR · SF-UNIT 04</div>' + grp('ARMOR COLOR', 'armor', col(['black', 'ranger', 'coyote', 'grey', 'navy'])) + grp('GLOVE COLOR (also your first-person gloves)', 'gloves', col(['black', 'coyote', 'ranger', 'grey'])) + grp('HELMET COLOR', 'helmet', col(['black', 'ranger', 'coyote', 'grey']))
-    + grp('HEAD', 'bala', [['on', 'BLACK KNIT BALACLAVA'], ['off', 'NONE']]) + grp('UNIFORM', 'uniform', Object.entries(UNIFORMS).map(([k, u]) => [k, u[0], u[2]])) + grp('PRIMARY', 'primary', [['carbine', '5.56 TACTICAL CARBINE'], ['shotgun', '12GA TACTICAL SHOTGUN']]) + grp('SIDEARM', 'side', [['pistol', '9MM TACTICAL PISTOL'], ['service', 'STEEL SERVICE PISTOL']]);
-  o.querySelectorAll('.opt').forEach((b) => (b.onclick = () => { LO[b.dataset.k] = b.dataset.v; saveL(); buildCust(); paintPreview(); }));
+  $('custTabs').innerHTML = CUST_TABS.map(([k, n]) => '<button class="ctab' + (custTab === k ? ' sel' : '') + '" data-t="' + k + '">' + n + '</button>').join('');
+  const chip = (key, k, n, c) => '<button class="chip' + (c === undefined ? ' txt' : '') + (LO[key] === k ? ' sel' : '') + '" data-k="' + key + '" data-v="' + k + '">' + (c !== undefined ? '<i style="background:' + hex(c) + '"></i>' : '') + '<span>' + n + '</span></button>';
+  const colChips = (key, keys, names) => '<div class="chips">' + keys.map((k) => chip(key, k, ((names && names[k]) || COLORS[k][0]).toUpperCase(), key === 'gloves' ? (GLOVES[k] ?? GLOVES.black) : COLORS[k][1])).join('') + '</div>';
+  const head = (label, key) => '<div class="gl">' + label + '<b>' + custInfo(key)[0] + '</b></div>';
+  let h = '';
+  if (custTab === 'armor') h = head('ARMOR COLOR · MOLLE PLATE CARRIER', 'armor') + colChips('armor', ['black', 'ranger', 'coyote', 'grey', 'navy']);
+  else if (custTab === 'helmet') h = head('HELMET COLOR · BALLISTIC HELMET', 'helmet') + colChips('helmet', ['black', 'ranger', 'coyote', 'grey']);
+  else if (custTab === 'bala') h = head('HEAD · FACE COVERING', 'bala') + '<div class="chips">' + chip('bala', 'on', 'BLACK KNIT BALACLAVA') + chip('bala', 'off', 'NONE') + '</div>';
+  else if (custTab === 'uniform') h = head('UNIFORM · COMBAT SHIRT &amp; PANTS', 'uniform') + '<div class="chips">' + Object.entries(UNIFORMS).map(([k, u]) => chip('uniform', k, u[0].toUpperCase(), u[2])).join('') + '</div>';
+  else if (custTab === 'gloves') h = head('GLOVE COLOR · ALSO YOUR FIRST-PERSON GLOVES', 'gloves') + colChips('gloves', ['black', 'coyote', 'ranger', 'grey'], GLOVE_NAMES);
+  else h = '<div class="grp">' + head('PRIMARY', 'primary') + '<div class="chips">' + chip('primary', 'carbine', PRIM.carbine) + chip('primary', 'shotgun', PRIM.shotgun) + '</div></div><div class="grp">' + head('SIDEARM · BELT HOLSTER', 'side') + '<div class="chips">' + chip('side', 'pistol', SIDE.pistol) + chip('side', 'service', SIDE.service) + '</div></div>';
+  $('custOpts').innerHTML = h;
+  const cell = (label, key, tab) => { const [n, c] = custInfo(key); return '<button class="sc" data-t="' + tab + '"><span class="k">' + label + '</span><span class="v">' + (c !== null ? '<i style="background:' + hex(c) + '"></i>' : '') + n + '</span></button>'; };
+  $('custSum').innerHTML = cell('HELMET', 'helmet', 'helmet') + cell('HEAD', 'bala', 'bala') + cell('UNIFORM', 'uniform', 'uniform') + cell('GLOVES', 'gloves', 'gloves') + cell('PRIMARY', 'primary', 'weapons') + cell('SIDEARM', 'side', 'weapons');
+  const pick = (b) => { LO[b.dataset.k] = b.dataset.v; saveL(); buildCust(); paintPreview(); syncMenuOp(); };
+  $('custOpts').querySelectorAll('.chip').forEach((b) => (b.onclick = () => pick(b)));
+  const tab = (t) => { custTab = t; buildCust(); };
+  $('custTabs').querySelectorAll('.ctab').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
+  $('custSum').querySelectorAll('.sc').forEach((b) => (b.onclick = () => tab(b.dataset.t)));
 }
 // rear plate-carrier panel: SAPI-cut outline (chamfered top corners), fitted per vertex to the measured back (+gap) so it follows the shoulder blades and spine,
 // raised over the cummerbund at the bottom, soft rolled fabric edge, 1" drag handle at the top. ~200 tris.
@@ -526,8 +559,8 @@ function shotgunDetail(B, s, gun, res) { const ms = []; gun.traverse((m) => { le
     const seg = (i) => { const P = [GL(b[0]), GL(b[1]), GL(b[2])]; P.push(P[2].clone().add(P[2].clone().sub(P[1]).multiplyScalar(0.85))); for (let k = 1; k <= 3; k++) { const p = P[i].clone().lerp(P[i + 1], k / 3); if (Math.hypot(p.x - C.x, p.y - C.y) < PR + TR) return true; } return false; };
     const deg = [0, 0]; for (let j = 1; j <= 2; j++) { for (let a = 0; a <= 80; a += 3) { b[j].quaternion.copy(fingerQuat(b[j], a, 0, j + 1, true)); hb.updateMatrixWorld(true); if (seg(j)) { b[j].quaternion.copy(fingerQuat(b[j], Math.max(0, a - 2), 0, j + 1, true)); deg[j - 1] = a - 2; break; } deg[j - 1] = a; } hb.updateMatrixWorld(true); }
     keep(b); const t = GL(b[2]); res.rep.thumb = { flex23: deg, rootClearMM: +((Math.hypot(r0.x - C.x, r0.y - C.y) - PR - TR) * 1000).toFixed(1), joint3: t.toArray().map((x) => +x.toFixed(3)) }; } }
-function drawPreview(dt) { if (!pv || $('cust').classList.contains('hidden')) return; const { r, cv, cam } = pv; const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-  pv.t += dt; pv.mixer.update(dt); pv.rig.rotation.y = pv.yaw ?? Math.sin(pv.t * 0.4) * 0.6; /* pv.yaw: test/turntable override */ pv.rig.updateMatrixWorld(true);
+function drawPreview(dt) { if (!pv || ($('cust').classList.contains('hidden') && !pv.force)) return; const { r, cv, cam } = pv; const w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.floor(w * r.getPixelRatio())) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  pv.t += dt; pv.mixer.update(dt); pv.rig.rotation.y = pv.force ? 0 : (pv.yaw ?? (pv.userTurned ? 0 : Math.sin(pv.t * 0.4) * 0.6)); /* pv.yaw: test/turntable override */ pv.rig.updateMatrixWorld(true);
   const g = pv.gun, B = pv.B, H = GRIPS[pv.gunK]; if (g && H) { // low ready: stock under the right arm, muzzle down-left in front of the legs; the gun is parented to the body, the arms are solved onto it every frame
     if (pv.gunK === 'shotgun' && pv.portArms) { // port arms: the long pump gun diagonal across the chest, right hand on the grip at the belt, left hand on the forend by the left shoulder, muzzle up-left
       if (!pv.portQ) { const d = new THREE.Vector3(0.49, 0.82, 0.27).normalize(); const q0 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); let best = -9, bq = q0; for (let a = 0; a < 6.283; a += 0.05) { const q = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q); if (up.z > best) { best = up.z; bq = q; } } pv.portQ = bq; }
@@ -551,20 +584,67 @@ function drawPreview(dt) { if (!pv || $('cust').classList.contains('hidden')) re
     // the first-person grip data (src/grips.js): wrist position + rotation in the gun frame and every finger joint, authored against these guns with sinking <= 2.7 mm
     for (const s of ['R', 'L']) { const hb = B['hand' + s], hg = H[s]; hb.scale.setScalar(0.88); /* the idle clip keys hand scale back to 1 */ const wq = gq.clone().multiply(pv.HX[s].q); twoBoneIK(B['upper_arm' + s], B['forearm' + s], hb, Pp(pv.HX[s].p), Rl([s === 'R' ? -0.5 : 0.5, 0.85, -0.25])); hb.quaternion.copy(hb.parent.getWorldQuaternion(_pv.q2).invert().multiply(wq)); pv.FQ = pv.FQ || {}; const fk = pv.gunK + s; if (!pv.FQ[fk] && pv.HX[s].ax) { hb.updateMatrixWorld(true); pv.FQ[fk] = graspFingers(B, s, g, pv.HX[s].ax, pv.HX[s].idx); shotgunDetail(B, s, g, pv.FQ[fk]); } if (!pv.FQ[fk]) { hb.updateMatrixWorld(true); const fg = s === 'R' ? Object.assign({}, hg.fing, { index: [[-12, 0], [3, 0], [3, 0]] }) : hg.fing; pv.FQ[fk] = fitFingers(B, s, fg, g, s === 'R'); } /* right index straight along the receiver above the trigger guard on both long guns */ const fq = pv.FQ[fk].fq; for (const n in fq) { const b = B[n.replace(/^DEF-/, '').replace(/\./g, '')]; if (b) b.quaternion.copy(fq[n]); } hb.updateMatrixWorld(true); pv.gap = pv.gap || {}; pv.gap[s] = +(hb.getWorldPosition(new THREE.Vector3()).distanceTo(Pp(pv.HX[s].p)) * 1000).toFixed(1); } }
   r.render(pv.s, cam); }
-$('bCust').onclick = () => { show('cust', true); buildCust(); if (!pv) initPreview(); };
-$('custDone').onclick = () => show('cust', false);
+function openCust() { show('cust', true); custOpen = true; applyLook(); buildCust(); if (!pv) initPreview(); }
+// swipe / drag to rotate the Customize operator
+{ const el = $('pvArea'); let pid = null, lx = 0;
+  el.addEventListener('pointerdown', (e) => { pid = e.pointerId; lx = e.clientX; try { el.setPointerCapture(pid); } catch (x) {} });
+  el.addEventListener('pointermove', (e) => { if (pid !== e.pointerId || !pv) return; const dx = e.clientX - lx; lx = e.clientX; if (!pv.userTurned) { pv.yaw = pv.rig.rotation.y; pv.userTurned = true; } pv.yaw += dx * 0.012; });
+  const end = (e) => { if (pid === e.pointerId) pid = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
+function closeCust() { show('cust', false); custOpen = false; applyLook(); syncMenuOp(); }
+$('bCust').onclick = () => openCust();
+$('custDone').onclick = () => closeCust();
 // ---------- boot ----------
 (async () => {
   initInput(pause);
   await Promise.all([loadAssets(Q, (k) => { $('load').firstElementChild.style.width = (k * 100) + '%'; }), AU.load()]);
   $('loadMsg').textContent = sessionStorage.getItem('vcam.next') ? 'NEXT SHIFT READY — suspects repositioned' : (isTouch ? 'Landscape · headphones recommended' : 'Headphones recommended · bodycam footage may be disturbing');
-  show('menuBtns', true); window.VCAM.ready = true;
+  show('menuBtns', true); buildMenuStage(); $('menu').classList.remove('pre'); $('menu').classList.add('ready'); syncMenuLook(); window.VCAM.ready = true;
 })();
-$('bPlay').onclick = () => start();
+// r23 menu: live 3D title background (Quik Stop forecourt + parked BearCat + the Customize operator), rendered by the main composer through the chosen look
+let worldBuilt = false, menuStage = null, menuOp = null, deploying = false;
+function buildWorld() { if (worldBuilt) return; worldBuilt = true; buildMap(Q); spawnPeople(); }
+function buildMenuStage() {
+  buildWorld();
+  const g = new THREE.Group(); g.position.set(-3, 0, 22.5); scene.add(g); const bc3 = buildBearCat(g, { low: Q === 'low' }); bc3.rotation.y = -Math.PI / 2;
+  menuStage = g;
+  if (!pv) initPreview();
+  pv.force = true; drawPreview(0); pv.force = false; // pose the idle + low-ready arms once, then snapshot the rig
+  syncMenuOp(true);
+}
+let menuOpKey = '';
+function syncMenuOp(force) { if (!pv || started) return; const key = JSON.stringify(LO); if (!force && key === menuOpKey && menuOp) return; menuOpKey = key;
+  paintPreview(); pv.force = true; drawPreview(0); pv.force = false;
+  if (menuOp) scene.remove(menuOp); menuOp = SkeletonUtils.clone(pv.rig); menuOp.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); scene.add(menuOp); placeMenuOp(); }
+function placeMenuOp() { if (!menuOp) return; const narrow = innerWidth / innerHeight < 1.9; menuOp.position.set(narrow ? -0.1 : -0.55, 0, narrow ? 21.8 : 21.55); menuOp.rotation.y = 1.8; /* profile facing the store, clear of the bench */ }
+addEventListener('resize', placeMenuOp);
+function menuCamera(t) {
+  camera.rotation.order = 'YXZ'; const d = Math.sin(t * 0.23) * 0.012;
+  camera.position.set(0.8 + Math.sin(t * 0.17) * 0.05, 1.62 + Math.sin(t * 0.31) * 0.006, 23.4); camera.rotation.set(-0.04, 0.12 + d, 0);
+}
+function clearMenuStage() { if (menuStage) { scene.remove(menuStage); menuStage = null; } if (menuOp) { scene.remove(menuOp); menuOp = null; } }
+function beepOn() { const ctx = AU.ctx; if (!ctx || ctx.state !== 'running') return; const t0 = ctx.currentTime;
+  for (const dt of [0, 0.11]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 2350; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.05, t0 + dt + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.045); o.connect(g); g.connect(AU.master); o.start(t0 + dt); o.stop(t0 + dt + 0.05); } }
+function deploy() {
+  if (started || deploying || !window.VCAM.ready) return; deploying = true; AU.resume(); beepOn();
+  const fx = $('bootFx'); fx.classList.remove('on', 'go'); void fx.offsetWidth; fx.classList.add('on');
+  // Paint the black power-off frame first; start() builds the level synchronously and can stall the main thread for seconds,
+  // which would otherwise swallow the whole beat before a single frame is drawn.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    show('cust', false); show('settings', false); show('controls', false); custOpen = false; applyLook(); start();
+    fx.classList.add('go'); // REC blink + fade runs from here, after the level is built
+    setTimeout(() => { fx.classList.remove('on', 'go'); deploying = false; }, 440);
+  }));
+}
+$('bPlay').onclick = () => deploy();
+$('custDeploy').onclick = () => { saveL(); deploy(); };
+$('bCtrl').onclick = () => show('controls', true); $('cBack').onclick = () => show('controls', false);
+addEventListener('keydown', (e) => { if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return; if (started || $('menu').classList.contains('hidden')) return;
+  if (!$('settings').classList.contains('hidden')) { show('settings', false); return; } if (!$('controls').classList.contains('hidden')) { show('controls', false); return; }
+  deploy(); });
+setInterval(() => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); const el = $('mClock'); if (el && !started) el.textContent = 'STANDBY · ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()); }, 500);
 function start() {
-  if (started) return; started = true; AU.resume(); show('menu', false); show('hud', false); $('hud').classList.remove('hidden');
+  if (started) return; started = true; AU.resume(); clearMenuStage(); buildWorld(); show('menu', false); show('hud', false); $('hud').classList.remove('hidden');
   G.stats = { shots: 0, hits: 0, arrested: 0, neutralized: 0, rescued: 0, hostageHit: 0, roeViol: 0, t0: performance.now() };
-  buildMap(Q); spawnPeople();
   P = new Player(1.8, 13.5, 0.05); G.player = P; P.hitsTaken = 0; P.hp = 20; G.lastShotAt = -99; G.lastHitTime = -99;
   W = new Arsenal(LO); G.arsenal = W; G.fpbody = new FPBody(LO); G.brim = helmetBrim(G.vmScene, COLORS[LO.helmet][1]);
   const noIntro = new URLSearchParams(location.search).has('nointro'); if (!noIntro) { IN.mash = 0; const it = new Intro(); G.camBootPending = true; applyLook(); it.onDone = () => { IN.mash = 0; G.camBootPending = false; G.bootFx = 0.0001; applyLook(); }; }
@@ -704,7 +784,7 @@ let last = performance.now(), fpsA = 60;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; fpsA += (1 / Math.max(dt, 1e-3) - fpsA) * 0.05; G.fps = fpsA;
   drawPreview(dt);
-  if (!started) return;
+  if (!started) { if (menuStage) { menuCamera(now / 1000); if (custOpen && pv) pv.r.render(pv.s, pv.cam); else { bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); composer.render(); } } return; }
   if (G.playing || G.ending) {
     G.time += dt; pollKeys();
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
