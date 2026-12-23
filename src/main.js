@@ -22,6 +22,7 @@ import { buildBalaclava, BALA, BALA_GLSL, BALA_FRAG } from './balaclava.js';
 import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips.js';
 import { updateWorldLife } from './worldlife.js';
 import { installBWLook } from './bwpass.js';
+import { tracker } from './tracker.js'; // r23 HUD
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
@@ -708,7 +709,7 @@ function frame(now) {
     G.time += dt; pollKeys();
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
-    events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud();
+    events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud(); tracker.update(dt, camera);
     guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt); if (G.updateBackCull) G.updateBackCull();
     for (const f of G.flick) { f.t -= dt; if (f.t <= 0) { f.off = Math.random() < f.f; f.t = f.off ? 0.03 + Math.random() * 0.12 : 0.2 + Math.random() * 3; if (f.off && Math.random() < 0.5) AU.play('buzz', { pos: f.l.position.toArray(), vol: 0.15, offset: 0.2, dur: 0.15 }); } f.l.intensity = f.off ? f.l.userData.base * 0.08 : f.l.userData.base; }
     if (G.tubes) { G.tubes[2].material.color.setScalar(G.flick[0] && G.flick[0].off ? 0.1 : 1); }

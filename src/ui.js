@@ -8,6 +8,9 @@ export function initInput(onPause) {
   addEventListener('keydown', (e) => { if (e.repeat) return; keys[e.code] = true; const c = e.code;
     if (c === 'KeyF') { IN.press.add('use'); IN.mash = (IN.mash || 0) + 1; } if (c === 'Space') { IN.mash = (IN.mash || 0) + 1; e.preventDefault(); } if (c === 'KeyB') IN.press.add('breach'); if (c === 'KeyG') IN.press.add('yell'); if (c === 'KeyR') IN.press.add('reload'); if (c === 'KeyI') IN.press.add('inspect'); if (c === 'KeyT') IN.flashPress = true; if (c === 'Digit1') IN.press.add('w1'); if (c === 'Digit2') IN.press.add('w2'); if (c === 'ControlLeft' || c === 'KeyC') { IN.crouchPress = true; e.preventDefault(); } if (c === 'Escape' || c === 'KeyP') onPause(); });
   addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyF') IN.press.add('useUp'); });
+  // r23 HUD: PC hold-to-lean must never stick if keyup is lost (alt-tab, pointer-lock exit, tab hidden)
+  const clearKeys = () => { for (const k in keys) keys[k] = false; IN.sprint = false; if (!isTouch) { IN.leanL = false; IN.leanR = false; IN.mx = IN.my = 0; } };
+  addEventListener('blur', clearKeys); document.addEventListener('visibilitychange', () => { if (document.hidden) clearKeys(); });
   addEventListener('mousemove', (e) => { if (document.pointerLockElement) { IN.lookX += e.movementX * 0.0022; IN.lookY += e.movementY * 0.0022; } });
   addEventListener('mousedown', (e) => { if (!G.playing) return; if (!document.pointerLockElement && !isTouch) { lock(); return; } if (e.button === 0) { IN.fire = true; IN.firePress = true; } if (e.button === 2) IN.ads = true; });
   addEventListener('mouseup', (e) => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.ads = false; });
@@ -36,7 +39,11 @@ let subT = 0, warnT = 0, promptTxt = '';
 export const UI = {
   sub(t, dur = 3) { const s = $('sub'); s.textContent = t; s.style.opacity = 1; subT = dur; },
   warn(t, color = 'red', dur = 2.2) { const w = $('warn'); w.textContent = t; w.className = 'show ' + color; warnT = dur; },
-  spot(t, color) { const s = $('spot'); if (!t) { s.className = ''; return; } s.textContent = t; s.className = 'show ' + color; },
+  spot(t, color) { const s = $('spot'); if (!t) { s.className = ''; return; } const lab = s.querySelector('.lab'); if (!lab) { s.textContent = t; s.className = 'show ' + color; return; }
+    // r23 HUD: tactical banner - strip the old glyph prefix, fill label + monospace readout
+    const key = t + color; if (s.dataset.k !== key) { s.dataset.k = key; lab.textContent = t.replace(/^[^A-Za-z]+/, '').replace(/\s+[—-]\s+/, ' · ');
+      const rd = s.querySelector('.rd'); rd.textContent = color === 'red' ? 'THREAT // ARMED' : color === 'amber' ? 'STATUS // COMPLIANT' : /SECURED/.test(t) ? 'CIVILIAN // SECURED' : 'CIVILIAN // HOLD FIRE'; }
+    s.className = 'show ' + color; },
   prompt(t) { if (t === promptTxt) return; promptTxt = t; const p = $('prompt'); p.innerHTML = t || ''; p.style.opacity = t ? 1 : 0; },
   xp(n, label) { G.stats.xp = (G.stats.xp || 0) + n; const tot = (+localStorage.getItem('vcam.xp') || 0) + n; localStorage.setItem('vcam.xp', tot); const d = document.createElement('div'); d.className = 'xpPop' + (n >= 180 ? ' hi' : n <= 0 ? ' bad' : ''); d.textContent = (n > 0 ? '+' : '') + n + ' XP · ' + label; $('xpPops').appendChild(d); setTimeout(() => d.remove(), 2600); },
   hit() { const h = $('hurt'); h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 140); G.staticBurst = 0.4; },
