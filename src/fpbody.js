@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, A } from './state.js';
 import { ARMOR, UNIFORMS } from './weapons.js';
 import { buildCarrier } from './carrier.js';
+import { camoMaterial } from './customize.js'; // r26
 import { cloneRig, tintRig, hideBones, NEAR_LIGHT } from './fparms.js';
 function fab(color, rep = 2, rough = 0.95) { const n = A.tex.acg_cloth && A.tex.acg_cloth.nor ? A.tex.acg_cloth.nor.clone() : null; if (n) { n.repeat.set(rep, rep); n.needsUpdate = true; } return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, normalMap: n, envMapIntensity: 0.2 }); }
 function rbox(w, h, d, m, x, y, z, p, rx = 0) { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d, 2, 2, 1), m); o.position.set(x, y, z); o.rotation.x = rx; p.add(o); return o; }
@@ -12,7 +13,8 @@ const LD_SPRINT_BACK = 0.03, LD_SPRINT_DOWN = 0.015; /* r19 sprint-down clearanc
 export class FPBody {
   constructor(lo) { const ac = ARMOR[lo.armor] ?? ARMOR.black; const { o, B, anims } = cloneRig(); this.o = this.root = o; this.B = B; tintRig(o, 0x141516, (UNIFORMS[lo.uniform] || UNIFORMS.ranger)[3], { shadow: false, noArms: true }); /* look-down body in the uniform's pants colour; its arms are cut in the shader (the viewmodel arms are drawn instead), and so are the head, neck and shoulders - collapsing those bones stretched the detailed body's neck/shoulder skin into a big sheet in view */
     o.scale.setScalar(0.985); G.scene.add(o); this.mx = new THREE.AnimationMixer(o); const clip = (n) => anims.find((c) => c.name === n); this.acts = {}; for (const n of ['Idle_Loop', 'Walk_Loop', 'Crouch_Idle_Loop']) { const c = clip(n); if (c) { const a = this.mx.clipAction(c); a.play(); a.weight = n === 'Idle_Loop' ? 1 : 0; this.acts[n] = a; } }
-    this.carrier = buildCarrier(ac, { fp: true }); this.carrier.scale.setScalar(0.985); this.carrier.rotation.order = 'YXZ'; G.scene.add(this.carrier); /* r17: procedural plate carrier (src/carrier.js) replaces the flat GLB slab */
+    this.carrier = buildCarrier(ac, { fp: true }); if (lo.armor === 'multicam') this.carrier.traverse((m) => { if (m.isMesh && m.material) camoMaterial(m.material, 'vLP', 1.5).value = 1; }); /* r26 MultiCam carrier */
+    if (lo.uniform === 'multicam') o.traverse((m) => { if (m.isSkinnedMesh && m.material && m.material.vertexColors) camoMaterial(m.material, 'vObjP', 1.35).value = 1; }); this.carrier.scale.setScalar(0.985); this.carrier.rotation.order = 'YXZ'; G.scene.add(this.carrier); /* r17: procedural plate carrier (src/carrier.js) replaces the flat GLB slab */
     o.traverse((m) => { if (m.isMesh) m.frustumCulled = false; });
     // gear: looking straight down, the chest/carrier sit ~0.3-0.5 m under the camera and the flashlight + room lights blew them out into a
     // pale gray slab. Matte fabric response + stronger near-camera falloff so the look-down body reads as dark uniform cloth with its weave.

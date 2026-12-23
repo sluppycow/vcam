@@ -368,3 +368,31 @@ body.intro #squadHud{display:none!important}
   .crSlot{min-height:30px;padding:3px 7px}
   .coopFoot{padding-top:5px}
 }
+/* r26 customize: expanded option groups (wrapping chips, stacked groups, 2-col weapon groups) */
+.chips.wrap{flex-wrap:wrap}
+.chips.wrap .chip{flex:1 1 21%;min-width:88px;height:clamp(48px,11vh,76px)}
+.copts .grp{margin-bottom:12px}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wgrid .chips .chip{height:clamp(44px,9vh,64px)}
+.ctab{letter-spacing:1px;font-size:clamp(12px,2.1vh,17px)}
+@media (max-height:460px){
+ .chips.wrap{gap:5px}.chips.wrap .chip{flex:1 1 22%;min-width:80px;height:46px;min-height:44px;gap:4px}
+ .copts .grp{margin-bottom:8px}.wgrid{gap:6px}
+ .ctab{font-size:12px;letter-spacing:.6px}
+}
+/* r26: short landscape phones - compact bay so more option groups are visible without scrolling */
+@media (max-height:460px){
+ .cbay{gap:4px}
+ .csum{grid-template-columns:repeat(6,1fr);gap:4px}
+ .csum .sc{height:44px;padding:4px 5px}
+ .csum .sc .k{font-size:7.5px;letter-spacing:.8px}
+ .csum .sc .v{font-size:10px;letter-spacing:.3px}
+ .chips.wrap .chip{height:44px}
+ .copts .grp{margin-bottom:6px}
+ .copts .gl{margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ch .t{font-size:18px}
+}
+.copts .gl b{white-space:nowrap}
+/* r26: half-width weapon groups - let long gun names wrap instead of pushing past the panel edge */
+.wgrid .chip{min-width:0}
+.wgrid .chip span{white-space:normal;text-align:center;overflow:visible;text-overflow:clip}
