@@ -69,14 +69,30 @@ function prep(gr, o, gi) { o.userData.mg0 = new THREE.Matrix4().multiplyMatrices
 function setPart(o, dz, ang = 0, axis = null, pivot = null) { const M = _m.copy(o.userData.mg0); if (ang) { _m2.makeTranslation(-pivot.x, -pivot.y, -pivot.z); M.premultiply(_m2); _m2.makeRotationAxis(axis, ang); M.premultiply(_m2); _m2.makeTranslation(pivot.x, pivot.y, pivot.z); M.premultiply(_m2); } if (dz) { _m2.makeTranslation(0, 0, dz); M.premultiply(_m2); } o.matrix.multiplyMatrices(o.userData.pgi, M); o.matrix.decompose(o.position, o.quaternion, o.scale); }
 export function rigParts(gr, key) { const U = gr.userData; gr.updateMatrixWorld(true); const gi = new THREE.Matrix4().copy(gr.matrixWorld).invert(); const find = (re) => { let f = null; gr.traverse((o) => { if (!f && re.test(o.name)) f = o; }); return f; };
   const A = { t: 9, pt: 9, locked: false, lockPend: false, lid: 0, lidOpen: false };
-  if (key === 'pistol' || key === 'service') { const sl = find(key === 'pistol' ? /^Slide$/ : /^glock_slide$/); if (sl) { prep(gr, sl, gi); const b = gbox(gr, sl, gi), L = b.max.z - b.min.z, H = b.max.y - b.min.y; A.slide = sl; A.travel = Math.min(0.034, L * 0.2); A.port = new V3(b.max.x - 0.002, b.max.y - H * 0.35, b.max.z - L * 0.4); } A.per = 0.07; A.cas = 'p9'; }
-  else if (key === 'carbine') { const ej = find(/^Ejector$/), lid = find(/^Ejector_Lid$/); if (ej) { const b = gbox(gr, ej, gi); const cz = (b.min.z + b.max.z) / 2, cy = (b.min.y + b.max.y) / 2; A.port = new V3(b.max.x - 0.004, cy, cz);
+  if (key === 'pistol' || key === 'service' || key === 'g17' || key === 'm9') {
+    const re = key === 'pistol' ? /^Slide$/ : key === 'service' ? /^glock_slide$/ : key === 'g17' ? /^pistol_slide$/ : /^service_pistol_slide_a$/;
+    const sl = find(re); if (sl) { prep(gr, sl, gi); const b = gbox(gr, sl, gi), L = b.max.z - b.min.z, H = b.max.y - b.min.y; A.slide = sl; A.travel = Math.min(0.034, L * 0.2); A.port = new V3(b.max.x - 0.002, b.max.y - H * 0.35, b.max.z - L * 0.4); } A.per = 0.07; A.cas = 'p9';
+  } else if (key === 'carbine' || key === 'dmr') {
+    const ej = find(/^Ejector$/), lid = find(/^Ejector_Lid$/); if (ej) { const b = gbox(gr, ej, gi); const cz = (b.min.z + b.max.z) / 2, cy = (b.min.y + b.max.y) / 2; A.port = new V3(b.max.x - 0.004, cy, cz);
       if (lid) { prep(gr, lid, gi); const lb = gbox(gr, lid, gi); A.lidO = lid; A.lidPivot = new V3(lb.max.x, lb.min.y, (lb.min.z + lb.max.z) / 2); A.lidAxis = new V3(0, 0, 1); }
-      /* the model has no cut port: once the dust cover pops open, show a dark port window with the bolt carrier face in it, clipped to the window as it cycles */
       const px = (A.lidPivot ? A.lidPivot.x : b.max.x) - 0.0045, WL = 0.05, WH = 0.015; const win = new THREE.Mesh(new THREE.BoxGeometry(0.002, WH, WL), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9, metalness: 0 })); win.position.set(px - 0.0012, cy, cz); win.visible = false; gr.add(win);
       const bm = new THREE.Mesh(new THREE.BoxGeometry(0.0022, WH * 0.8, 1), new THREE.MeshStandardMaterial({ color: 0x8c8c8e, metalness: 0.95, roughness: 0.28 })); bm.position.set(px, cy, cz); bm.name = 'r17_bolt'; bm.frustumCulled = false; bm.visible = false; gr.add(bm); A.bolt = bm; A.win = win; A.wz = [cz - WL / 2, cz + WL / 2]; A.travel = 0.03; }
-    A.per = 0.065; A.cas = 'r556'; }
-  else if (key === 'shotgun') { const pe = find(/^Ejection_Port$/); if (pe) { const b = gbox(gr, pe, gi); A.port = new V3(b.max.x, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2); } if (U.pump) { prep(gr, U.pump, gi); A.pump = U.pump; A.travel = 0.085; } A.cas = 'hull'; }
+    A.per = key === 'dmr' ? 0.08 : 0.065; A.cas = 'r556';
+  } else if (key === 'mp5') {
+    const bm = find(/^MP5_Bolt$/), ch = find(/^Charging_Handle$/), pe = find(/^Ejection_Port$/);
+    if (pe) { const b = gbox(gr, pe, gi); A.port = new V3(b.max.x, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2); }
+    if (bm) { prep(gr, bm, gi); A.slide = bm; A.travel = 0.030; }
+    if (ch) { prep(gr, ch, gi); A.ch = ch; A.chTravel = 0.062; }
+    A.per = 0.055; A.cas = 'p9';
+  } else if (key === 'ak74') {
+    const pe = find(/^Ejection_Port$/);
+    if (pe) { const b = gbox(gr, pe, gi); const cz = (b.min.z + b.max.z) / 2, cy = (b.min.y + b.max.y) / 2; A.port = new V3(b.max.x, cy, cz);
+      const px = b.max.x - 0.003, WL = 0.064, WH = 0.015;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.002, WH, WL), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9, metalness: 0 })); win.position.set(px - 0.001, cy, cz); gr.add(win);
+      const bm = new THREE.Mesh(new THREE.BoxGeometry(0.0026, WH * 0.82, 1), new THREE.MeshStandardMaterial({ color: 0x7c8086, metalness: 0.92, roughness: 0.30 })); bm.position.set(px, cy, cz); bm.name = 'r26_ak_bolt'; bm.frustumCulled = false; gr.add(bm);
+      A.bolt = bm; A.win = win; A.wz = [cz - WL / 2, cz + WL / 2]; A.travel = 0.042; }
+    A.per = 0.075; A.cas = 'r556';
+  } else if (key === 'shotgun') { const pe = find(/^Ejection_Port$/); if (pe) { const b = gbox(gr, pe, gi); A.port = new V3(b.max.x, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2); } if (U.pump) { prep(gr, U.pump, gi); A.pump = U.pump; A.travel = 0.085; } A.cas = 'hull'; }
   U.act = A; return A; }
 // shot fired: start the cycle, lock open on the last round, throw the brass (pump guns throw it when the fore-end comes back)
 export function actFire(W, gr, ammoLeft) { const A = gr.userData.act; if (!A) return; A.t = 0; if (A.slide || A.bolt) { A.lockPend = ammoLeft <= 0; ejectCasing(gr, A.cas); } if (A.lidO) A.lidOpen = true; if (A.pump) { A.pt = 0; A.ej = false; A.snd = false; } else if (!A.slide && !A.bolt) ejectCasing(gr, A.cas); }
@@ -87,7 +103,9 @@ export function animAction(W, gr, dt) { const A = gr.userData.act; if (!A) retur
   const part = A.slide || A.bolt; if (part) { const back = A.per * 0.38, fwd = A.per * 0.62, t = A.t; let x;
     if (A.lockPend && t >= back) { A.locked = true; A.lockPend = false; }
     if (A.locked) x = 1; else x = t < back ? Math.sin(t / back * Math.PI / 2) : t < back + fwd ? 1 - Math.pow((t - back) / fwd, 2) : 0;
+    if (A.rackK) x = Math.max(x, A.rackK);
     if (A.slide) setPart(part, x * A.travel); else { const f0 = A.wz[0] + x * A.travel, len = Math.max(0.0005, A.wz[1] - f0); part.scale.z = len; part.position.z = f0 + len / 2; } }
+  if (A.ch) { const ck = A.chK || 0; setPart(A.ch, ck * A.chTravel, ck > 0.8 ? 0.42 : 0, new V3(0, 0, 1), new V3(-0.013, 0.033, -0.252 + ck * A.chTravel)); }
   if (A.lidO) { A.lid += ((A.lidOpen ? 1 : 0) - A.lid) * Math.min(1, dt * 40); if (A.lid > 0.001) setPart(A.lidO, 0, -1.75 * A.lid, A.lidAxis, A.lidPivot); if (A.bolt) A.bolt.visible = A.win.visible = A.lid > 0.6; }
   if (A.pump) { if (W.rl) A.pt = 9; const t = A.pt; if (t < 0.55) { const T0 = 0.2, T1 = 0.32, T2 = 0.35, T3 = 0.47; let x = 0; if (t > T0 && t < T1) x = 0.5 - 0.5 * Math.cos((t - T0) / (T1 - T0) * Math.PI); else if (t >= T1 && t < T2) x = 1; else if (t >= T2 && t < T3) x = 0.5 + 0.5 * Math.cos((t - T2) / (T3 - T2) * Math.PI);
       if (t > T0 && !A.snd) { A.snd = true; AU.play('mc_slide2', { vol: 0.5, rate: 0.72 }); } if (t > T1 - 0.02 && !A.ej) { A.ej = true; ejectCasing(gr, 'hull'); }

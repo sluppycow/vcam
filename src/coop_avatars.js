@@ -182,7 +182,7 @@ class TeammateAvatar {
     parent.add(gun);
     // Attach muzzle node at front of barrel (-Z in gun-local space)
     const d = WEAPONS[k];
-    const muzZ = d && d.slot === 'side' ? -0.18 : d && d.shotgun ? -0.58 : -0.48;
+    const muzZ = d && d.slot === 'side' ? -0.18 : k === 'dmr' ? -0.68 : k === 'mp5' ? -0.40 : k === 'ak74' ? -0.52 : d && d.shotgun ? -0.58 : -0.48;
     this.muzzle.position.set(0, 0.04, muzZ);
     gun.add(this.muzzle);
   }

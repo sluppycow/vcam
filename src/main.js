@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, A, loadAssets, losClear } from './state.js';
 import { Player } from './player.js';
 import { Arsenal, WEAPONS, GLOVES, UNIFORMS, fx } from './weapons.js';
+import { buildWeaponScene, blackFurniture } from './customguns.js';
 import { getLevel, loadSavedLevel, saveLevel, nextLevelId, clearWorld } from './levels.js';
 import { AU } from './audio.js';
 import { IN, UI, initInput, pollKeys, lock, isTouch } from './ui.js';
@@ -101,7 +102,7 @@ let custTab = 'armor';
 const CUST_TABS = [['armor', 'ARMOR'], ['helmet', 'HELMET'], ['bala', 'HEAD'], ['uniform', 'UNIFORM'], ['gloves', 'GLOVES'], ['weapons', 'WEAPONS']];
 const GLOVE_NAMES = { black: 'Matte Black', coyote: 'Coyote Tan', ranger: 'Ranger Green', grey: 'Wolf Grey' };
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-const PRIM = { carbine: '5.56 TACTICAL CARBINE', shotgun: '12GA TACTICAL SHOTGUN' }, SIDE = { pistol: '9MM TACTICAL PISTOL', service: 'STEEL SERVICE PISTOL' };
+const PRIM = { carbine: 'M4A1 CARBINE 5.56', mp5: 'MP5A3 9MM SMG', ak74: 'AK-74M 5.45 TACTICAL', dmr: 'SR-25 7.62 DMR', shotgun: '12GA PUMP SHOTGUN' }, SIDE = { pistol: '9MM PM SIDEARM', service: 'STEEL SERVICE PISTOL', g17: 'G17 9MM DUTY', m9: 'M9A3 9MM TACTICAL' };
 function custInfo(key) { // [display name, swatch colour or null]
   const v = LO[key];
   if (key === 'gloves') return [(GLOVE_NAMES[v] || v).toUpperCase(), GLOVES[v] ?? GLOVES.black];
@@ -122,7 +123,7 @@ function buildCust() {
   else if (custTab === 'bala') h = head('HEAD · FACE COVERING', 'bala') + '<div class="chips">' + chip('bala', 'on', 'BLACK KNIT BALACLAVA') + chip('bala', 'off', 'NONE') + '</div>';
   else if (custTab === 'uniform') h = head('UNIFORM · COMBAT SHIRT &amp; PANTS', 'uniform') + '<div class="chips">' + Object.entries(UNIFORMS).map(([k, u]) => chip('uniform', k, u[0].toUpperCase(), u[2])).join('') + '</div>';
   else if (custTab === 'gloves') h = head('GLOVE COLOR · ALSO YOUR FIRST-PERSON GLOVES', 'gloves') + colChips('gloves', ['black', 'coyote', 'ranger', 'grey'], GLOVE_NAMES);
-  else h = '<div class="grp">' + head('PRIMARY', 'primary') + '<div class="chips">' + chip('primary', 'carbine', PRIM.carbine) + chip('primary', 'shotgun', PRIM.shotgun) + '</div></div><div class="grp">' + head('SIDEARM · BELT HOLSTER', 'side') + '<div class="chips">' + chip('side', 'pistol', SIDE.pistol) + chip('side', 'service', SIDE.service) + '</div></div>';
+  else h = '<div class="grp">' + head('PRIMARY', 'primary') + '<div class="chips">' + Object.entries(PRIM).map(([k, n]) => chip('primary', k, n)).join('') + '</div></div><div class="grp">' + head('SIDEARM · BELT HOLSTER', 'side') + '<div class="chips">' + Object.entries(SIDE).map(([k, n]) => chip('side', k, n)).join('') + '</div></div>';
   $('custOpts').innerHTML = h;
   const cell = (label, key, tab) => { const [n, c] = custInfo(key); return '<button class="sc" data-t="' + tab + '"><span class="k">' + label + '</span><span class="v">' + (c !== null ? '<i style="background:' + hex(c) + '"></i>' : '') + n + '</span></button>'; };
   $('custSum').innerHTML = cell('HELMET', 'helmet', 'helmet') + cell('HEAD', 'bala', 'bala') + cell('UNIFORM', 'uniform', 'uniform') + cell('GLOVES', 'gloves', 'gloves') + cell('PRIMARY', 'primary', 'weapons') + cell('SIDEARM', 'side', 'weapons');
@@ -382,19 +383,16 @@ function initPreview() {
   mixer.update(0); rig.updateMatrixWorld(true); pv_back = null; kneePads(rig, B); uniformDetail(rig, B); limbArmor(rig, B); const bala = buildBalaclava(rig, B); chinStrap(rig, B, helmet, bala);
   pv = { r, s, cam, rig, B, mixer, carrier, helmet, bala, back: pv_back, cv, t: 0 }; window.VCAM.pv = pv; paintPreview();
 }
-function previewGun(k) { const d = WEAPONS[k]; const src = d && A.models[d.model]; if (!src) return null; const gr = new THREE.Group(); const c = src.scene.clone(true); c.rotation.set(...(d.rot || [0, 0, 0])); gr.add(c);
-  c.traverse((q) => { if (/_b$|magazine_empty|bullet|_hit$/.test(q.name)) q.visible = false; if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.6; q.frustumCulled = false; } }); mergeStatic(gr); gearFinish(gr, k); return gr; }
+function previewGun(k) { const d = WEAPONS[k]; if (!d) return null; const gr = new THREE.Group(); const c = buildWeaponScene(k, d, A.models); c.rotation.set(...(d.rot || [0, 0, 0])); if (d.modelOff) c.position.add(new THREE.Vector3(...d.modelOff)); gr.add(c);
+  c.traverse((q) => { if (/_b$|magazine_empty|bullet|_hit$/.test(q.name)) q.visible = false; if (d.magFix && /(?:^|_)magazine(?:_loaded)?$/i.test(q.name)) q.position.add(new THREE.Vector3(...d.magFix)); if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.6; q.frustumCulled = false; } }); mergeStatic(gr); gearFinish(gr, k); return gr; }
 // gear: Customize shows the guns with real finishes. The preview used the raw model materials, so the steel service pistol read as flat light grey.
 // service = blued carbon-steel slide (dark blue-black, semi-gloss) over a black polymer frame; 9mm tactical = black polymer frame, nitride slide;
 // shotgun = black synthetic furniture instead of the orange wood (the wood texels, detected by hue, become dark moulded polymer with the same grain).
-const gearWoodTex = new WeakMap();
-function blackFurniture(tex) { if (!tex || !tex.image) return tex; if (gearWoodTex.has(tex)) return gearWoodTex.get(tex); const im = tex.image; const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
-  for (let i = 0; i < a.length; i += 4) { const r = a[i], gg = a[i + 1], b = a[i + 2]; if (r > gg * 1.18 && gg > b * 1.1 && r > 40) { const l = 0.3 * r + 0.59 * gg + 0.11 * b; const v = 16 + l * 0.16; a[i] = v; a[i + 1] = v; a[i + 2] = v * 1.06; } }
-  g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = tex.colorSpace; t.flipY = tex.flipY; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; t.anisotropy = 4; gearWoodTex.set(tex, t); return t; }
+
 function gearFinish(root, k) { root.traverse((m) => { if (!m.isMesh) return; const t = m.material;
   if (k === 'service') { if (m.name === 'glock_slide') { t.color.setHex(0x2a2d33); t.metalness = 0.85; t.roughness = 0.34; t.envMapIntensity = 1.0; } else { t.color.setHex(0x1b1c1e); t.metalness = 0.0; t.roughness = 0.72; t.envMapIntensity = 0.5; } }
   else if (k === 'pistol') { t.envMapIntensity = 0.7; }
-  else if (k === 'shotgun' && t.map) { t.map = blackFurniture(t.map); t.needsUpdate = true; }
+  else if ((k === 'shotgun' || k === 'ak74') && t.map) { t.map = blackFurniture(t.map); t.needsUpdate = true; }
 }); }
 // Customize preview: the gun never animates here, so its parts (one texture set, identical material settings) are baked into one mesh per
 // material = 1 draw instead of 7-12. Same triangles, same look. The original part meshes stay (hidden) so names/bounds/fit lookups still work.
