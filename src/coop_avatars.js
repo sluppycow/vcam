@@ -178,6 +178,7 @@ class TeammateAvatar {
     const gun = G.previewGun(k);
     if (!gun) return;
     this.gun = gun;
+    if (this.op) { this.op.gun = gun; this.op.gunK = k; if (G.dressGun && this.op.look) G.dressGun(gun, k, this.op.look); } /* r26 finish / suppressor / PEQ */
     const parent = this.op.B.spine003 || this.op.rig;
     parent.add(gun);
     // Attach muzzle node at front of barrel (-Z in gun-local space)
