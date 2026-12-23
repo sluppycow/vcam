@@ -21,6 +21,7 @@ import { buildBalaclava, BALA, BALA_GLSL, BALA_FRAG } from './balaclava.js';
 import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips.js';
 import { updateWorldLife } from './worldlife.js';
 import { installBWLook } from './bwpass.js';
+import { installFaceBlur } from './faceblur.js'; // r25 face redaction
 import { tracker } from './tracker.js'; // r23 HUD
 import { buildBearCat } from './vehicles.js';
 import { Net, defaultCallsign, saveCallsign } from './net.js';
@@ -68,6 +69,8 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
     ' gl_FragColor=vec4(clamp(col,0.0,1.0),1.0); }'].join('\n') };
 const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
 const bwLook = installBWLook(composer, renderer); G.bwLook = bwLook;
+// r25: face censor runs after B&W EDGE so no Sobel lines are drawn over a redacted face; only while the bodycam is recording
+const faceBlur = installFaceBlur(composer, renderer, { isActive: () => started && !camOff() }); G.faceBlur = faceBlur;
 const urlLook = (location.search.match(/[?&]look=(bw|color)/) || [])[1]; if (urlLook) G.settings.look = urlLook;
 // r23 camboot + r23 menu: bodycam is off during BearCat intro + power-on shot (clean colour, no REC HUD), and Customize bay renders in clear colour even when B&W EDGE is chosen
 let custOpen = false;
@@ -75,7 +78,7 @@ const camOff = () => !!G.intro || !!G.camBootPending;
 const applyLook = () => { const off = camOff(); const on = G.settings.look !== 'color' && !off && !custOpen; bwLook.setEnabled(on); bc.uniforms.uClean.value = on ? 1 : 0; bc.uniforms.uBypass.value = off ? 1 : 0; document.body.classList.toggle('camoff', off); syncMenuLook(); };
 function syncMenuLook() { const c = G.settings.look === 'color'; document.querySelectorAll('.lk').forEach((b) => b.classList.toggle('sel', b.dataset.look === (c ? 'color' : 'bw'))); const m = $('mLook'); if (m) m.textContent = c ? 'COLOR' : 'B&W EDGE'; }
 applyLook(); G.applyLook = applyLook;
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); bwLook.resize(); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = vmCam.aspect = w / h; camera.fov = w / h < 1.6 ? 92 : 86; camera.updateProjectionMatrix(); vmCam.fov = w / h < 1.6 ? 58 : 54; G.vmFovBase = vmCam.fov; vmCam.updateProjectionMatrix(); bc.uniforms.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()); bwLook.resize(); faceBlur.resize(); }
 addEventListener('resize', resize); resize();
 
 // ---------- menu / settings ----------
@@ -838,7 +841,7 @@ let last = performance.now(), fpsA = 60;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; fpsA += (1 / Math.max(dt, 1e-3) - fpsA) * 0.05; G.fps = fpsA;
   drawPreview(dt);
-  if (!started) { if (menuStage) { menuCamera(now / 1000); if (custOpen && pv) pv.r.render(pv.s, pv.cam); else { bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); composer.render(); } } return; }
+  if (!started) { if (menuStage) { menuCamera(now / 1000); if (custOpen && pv) pv.r.render(pv.s, pv.cam); else { bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); faceBlur.update(now); composer.render(); } } return; }
   if (G.playing || G.ending) {
     G.time += dt; pollKeys();
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
@@ -885,7 +888,7 @@ function frame(now) {
   }
   if (started) updateWorldLife(dt);
   if (G.bootFx) { G.bootFx += dt; if (G.bootFx > 0.32) G.bootFx = 0; } bc.uniforms.uBoot.value = G.bootFx ? Math.min(1, G.bootFx / 0.32) : 0;
-  bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); composer.render();
+  bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); faceBlur.update(now); composer.render();
 }
 requestAnimationFrame(frame);
 // ---------- debug/test API ----------
