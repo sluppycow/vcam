@@ -6,7 +6,7 @@ const keys = {};
 export function initInput(onPause) {
   document.body.classList.toggle('touch', isTouch);
   addEventListener('keydown', (e) => { if (e.repeat) return; keys[e.code] = true; const c = e.code;
-    if (c === 'KeyF') { IN.press.add('use'); IN.mash = (IN.mash || 0) + 1; } if (c === 'Space') { IN.mash = (IN.mash || 0) + 1; e.preventDefault(); } if (c === 'KeyB') IN.press.add('breach'); if (c === 'KeyG') IN.press.add('yell'); if (c === 'KeyR') IN.press.add('reload'); if (c === 'KeyT') IN.flashPress = true; if (c === 'Digit1') IN.press.add('w1'); if (c === 'Digit2') IN.press.add('w2'); if (c === 'ControlLeft' || c === 'KeyC') { IN.crouchPress = true; e.preventDefault(); } if (c === 'Escape' || c === 'KeyP') onPause(); });
+    if (c === 'KeyF') { IN.press.add('use'); IN.mash = (IN.mash || 0) + 1; } if (c === 'Space') { IN.mash = (IN.mash || 0) + 1; e.preventDefault(); } if (c === 'KeyB') IN.press.add('breach'); if (c === 'KeyG') IN.press.add('yell'); if (c === 'KeyR') IN.press.add('reload'); if (c === 'KeyI') IN.press.add('inspect'); if (c === 'KeyT') IN.flashPress = true; if (c === 'Digit1') IN.press.add('w1'); if (c === 'Digit2') IN.press.add('w2'); if (c === 'ControlLeft' || c === 'KeyC') { IN.crouchPress = true; e.preventDefault(); } if (c === 'Escape' || c === 'KeyP') onPause(); });
   addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyF') IN.press.add('useUp'); });
   addEventListener('mousemove', (e) => { if (document.pointerLockElement) { IN.lookX += e.movementX * 0.0022; IN.lookY += e.movementY * 0.0022; } });
   addEventListener('mousedown', (e) => { if (!G.playing) return; if (!document.pointerLockElement && !isTouch) { lock(); return; } if (e.button === 0) { IN.fire = true; IN.firePress = true; } if (e.button === 2) IN.ads = true; });
@@ -28,7 +28,7 @@ function initTouch() {
   btn('bFire', (e) => { IN.fire = true; IN.firePress = true; const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; }, () => { IN.fire = false; });
   btn('bAds', () => { IN.ads = !IN.ads; $('bAds').classList.toggle('lit', IN.ads); });
   btn('bLeanL', () => { IN.leanL = !IN.leanL; IN.leanR = false; syncLean(); }); btn('bLeanR', () => { IN.leanR = !IN.leanR; IN.leanL = false; syncLean(); });
-  btn('bUse', () => { IN.press.add('use'); IN.mash = (IN.mash || 0) + 1; }, () => IN.press.add('useUp')); btn('bBreach', () => IN.press.add('breach')); btn('bYell', () => IN.press.add('yell')); btn('bReload', () => IN.press.add('reload')); btn('bLight', () => { IN.flashPress = true; }); btn('bSwap', () => IN.press.add('swap')); btn('bCrouch', () => { IN.crouchPress = true; }); btn('bMash', () => { IN.mash = (IN.mash || 0) + 1; }); btn('bPause', () => window.VCAM && VCAM.pause());
+  btn('bUse', () => { IN.press.add('use'); IN.mash = (IN.mash || 0) + 1; }, () => IN.press.add('useUp')); btn('bBreach', () => IN.press.add('breach')); btn('bYell', () => IN.press.add('yell')); btn('bReload', () => IN.press.add('reload')); btn('bLight', () => { IN.flashPress = true; }); btn('bSwap', () => IN.press.add('swap')); btn('bCrouch', () => { IN.crouchPress = true; }); btn('bInspect', () => IN.press.add('inspect')); btn('bMash', () => { IN.mash = (IN.mash || 0) + 1; }); btn('bPause', () => window.VCAM && VCAM.pause());
 }
 function syncLean() { $('bLeanL').classList.toggle('lit', IN.leanL); $('bLeanR').classList.toggle('lit', IN.leanR); }
 // ---------- HUD ----------
