@@ -21,7 +21,7 @@ import { buildBalaclava, BALA, BALA_GLSL, BALA_FRAG } from './balaclava.js';
 import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips.js';
 import { updateWorldLife } from './worldlife.js';
 import { installBWLook } from './bwpass.js';
-import { installFaceBlur } from './faceblur.js'; // r25 face redaction
+import { installFaceBlur, createPreviewFaceBlur } from './faceblur.js'; // r25 face redaction
 import { tracker } from './tracker.js'; // r23 HUD
 import { buildBearCat } from './vehicles.js';
 import { Net, defaultCallsign, saveCallsign } from './net.js';
@@ -71,7 +71,8 @@ const BodycamShader = { uniforms: { tDiffuse: { value: null }, uTime: { value: 0
 const composer = new EffectComposer(renderer); G.composer = composer; composer.addPass(new RenderPass(scene, camera)); const vmPass = new RenderPass(G.vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true; composer.addPass(vmPass); composer.addPass(new OutputPass()); const bc = new ShaderPass(BodycamShader); composer.addPass(bc);
 const bwLook = installBWLook(composer, renderer); G.bwLook = bwLook;
 // r25: face censor runs after B&W EDGE so no Sobel lines are drawn over a redacted face; only while the bodycam is recording
-const faceBlur = installFaceBlur(composer, renderer, { isActive: () => started && !camOff() }); G.faceBlur = faceBlur;
+// r26: also active on the main menu so the Loadout Bay operator by the BearCat is redacted too
+const faceBlur = installFaceBlur(composer, renderer, { isActive: () => !camOff() && (started || !!menuOp) }); G.faceBlur = faceBlur;
 const urlLook = (location.search.match(/[?&]look=(bw|color)/) || [])[1]; if (urlLook) G.settings.look = urlLook;
 // r23 camboot + r23 menu: bodycam is off during BearCat intro + power-on shot (clean colour, no REC HUD), and Customize bay renders in clear colour even when B&W EDGE is chosen
 let custOpen = false;
@@ -614,7 +615,9 @@ function drawPreview(dt) { if (!pv || ($('cust').classList.contains('hidden') &&
     const gq = g.getWorldQuaternion(_pv.q); const Wd = (a) => new THREE.Vector3(...a).applyQuaternion(gq); const Pp = (a) => g.localToWorld(new THREE.Vector3(...a)); const Rl = (a) => pv.rig.localToWorld(new THREE.Vector3(...a));
     // the first-person grip data (src/grips.js): wrist position + rotation in the gun frame and every finger joint, authored against these guns with sinking <= 2.7 mm
     for (const s of ['R', 'L']) { const hb = B['hand' + s], hg = H[s]; hb.scale.setScalar(0.88); /* the idle clip keys hand scale back to 1 */ const wq = gq.clone().multiply(pv.HX[s].q); twoBoneIK(B['upper_arm' + s], B['forearm' + s], hb, Pp(pv.HX[s].p), Rl([s === 'R' ? -0.5 : 0.5, 0.85, -0.25])); hb.quaternion.copy(hb.parent.getWorldQuaternion(_pv.q2).invert().multiply(wq)); pv.FQ = pv.FQ || {}; const fk = pv.gunK + s; if (!pv.FQ[fk] && pv.HX[s].ax) { hb.updateMatrixWorld(true); pv.FQ[fk] = graspFingers(B, s, g, pv.HX[s].ax, pv.HX[s].idx); shotgunDetail(B, s, g, pv.FQ[fk]); } if (!pv.FQ[fk]) { hb.updateMatrixWorld(true); const fg = s === 'R' ? Object.assign({}, hg.fing, { index: [[-12, 0], [3, 0], [3, 0]] }) : hg.fing; pv.FQ[fk] = fitFingers(B, s, fg, g, s === 'R'); } /* right index straight along the receiver above the trigger guard on both long guns */ const fq = pv.FQ[fk].fq; for (const n in fq) { const b = B[n.replace(/^DEF-/, '').replace(/\./g, '')]; if (b) b.quaternion.copy(fq[n]); } hb.updateMatrixWorld(true); pv.gap = pv.gap || {}; pv.gap[s] = +(hb.getWorldPosition(new THREE.Vector3()).distanceTo(Pp(pv.HX[s].p)) * 1000).toFixed(1); } }
-  r.render(pv.s, cam); }
+  r.render(pv.s, cam);
+  if (!pv.fb) { pv.fb = createPreviewFaceBlur(r); window.VCAM.pvBlur = pv.fb; }
+  if (!pv.force || !$('cust').classList.contains('hidden')) pv.fb.afterRender(performance.now(), cam, B.head); /* r26: always-on face redaction on the Customize preview */ }
 function openCust() { show('cust', true); custOpen = true; applyLook(); buildCust(); if (!pv) initPreview(); }
 // swipe / drag to rotate the Customize operator
 { const el = $('pvArea'); let pid = null, lx = 0;
@@ -665,14 +668,14 @@ function buildMenuStage() {
 let menuOpKey = '';
 function syncMenuOp(force) { if (!pv || started) return; const key = JSON.stringify(LO); if (!force && key === menuOpKey && menuOp) return; menuOpKey = key;
   paintPreview(); pv.force = true; drawPreview(0); pv.force = false;
-  if (menuOp) scene.remove(menuOp); menuOp = SkeletonUtils.clone(pv.rig); menuOp.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); scene.add(menuOp); placeMenuOp(); }
+  if (menuOp) scene.remove(menuOp); menuOp = SkeletonUtils.clone(pv.rig); menuOp.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); G.menuOpHead = bonesOf(menuOp).head || null; /* r26 face redaction target */ scene.add(menuOp); placeMenuOp(); }
 function placeMenuOp() { if (!menuOp) return; const narrow = innerWidth / innerHeight < 1.9; menuOp.position.set(narrow ? -0.1 : -0.55, 0, narrow ? 21.8 : 21.55); menuOp.rotation.y = 1.8; /* profile facing the store, clear of the bench */ }
 addEventListener('resize', placeMenuOp);
 function menuCamera(t) {
   camera.rotation.order = 'YXZ'; const d = Math.sin(t * 0.23) * 0.012;
   camera.position.set(0.8 + Math.sin(t * 0.17) * 0.05, 1.62 + Math.sin(t * 0.31) * 0.006, 23.4); camera.rotation.set(-0.04, 0.12 + d, 0);
 }
-function clearMenuStage() { if (menuStage) { scene.remove(menuStage); menuStage = null; } if (menuOp) { scene.remove(menuOp); menuOp = null; } }
+function clearMenuStage() { if (menuStage) { scene.remove(menuStage); menuStage = null; } if (menuOp) { scene.remove(menuOp); menuOp = null; } G.menuOpHead = null; }
 function beepOn() { const ctx = AU.ctx; if (!ctx || ctx.state !== 'running') return; const t0 = ctx.currentTime;
   for (const dt of [0, 0.11]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 2350; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.05, t0 + dt + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.045); o.connect(g); g.connect(AU.master); o.start(t0 + dt); o.stop(t0 + dt + 0.05); } }
 function deploy() {
@@ -866,7 +869,7 @@ let last = performance.now(), fpsA = 60;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; fpsA += (1 / Math.max(dt, 1e-3) - fpsA) * 0.05; G.fps = fpsA;
   drawPreview(dt);
-  if (!started) { if (menuStage) { menuCamera(now / 1000); if (custOpen && pv) pv.r.render(pv.s, pv.cam); else { bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); faceBlur.update(now); composer.render(); } } return; }
+  if (!started) { if (menuStage) { menuCamera(now / 1000); if (custOpen && pv) { /* r26: drawPreview() above already rendered the preview + face redaction; re-rendering here painted over the blur */ } else { bc.uniforms.uTime.value = now / 1000; bwLook.update(now / 1000); faceBlur.update(now); composer.render(); } } return; }
   if (G.playing || G.ending) {
     G.time += dt; pollKeys();
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
