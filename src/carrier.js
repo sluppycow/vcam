@@ -30,6 +30,16 @@ function carrierMat(molle, fp) { const m = new THREE.MeshStandardMaterial({ colo
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + GRAIN + '\n' + WEAVE);
     if (fp) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ /* r18 look-down fill: a soft helmet/ambient bounce so the rig reads (pouches, webbing, mags), shaped by the normal so it keeps form instead of going flat gray */ vec3 alb = max(diffuseColor.rgb, vec3(0.026)); float nl = clamp(normal.z, 0.0, 1.0); float sk = clamp(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)) * 0.5 + 0.5, 0.0, 1.0); float fill = 0.34 + 0.55 * sk + 0.9 * nl * nl; float tex = clamp(dot(diffuseColor.rgb, vec3(0.3333)) / max(dot(alb, vec3(0.3333)), 1e-4), 0.0, 1.6); /* the MOLLE map / weave darkening, re-applied to the fill so slots and weave stay visible in the fill light */ float crease = length(fwidth(normal)) ; float ed = smoothstep(0.25, 1.1, crease); /* geometric edges: pouch sides, hems, flap borders */ totalEmissiveRadiance += alb * fill * 1.22 * mix(1.0, tex, 0.85) * (1.0 - 0.55 * ed); } /* r19 */').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + NEAR_LIGHT); };
   m.customProgramCacheKey = () => 'carrier19' + (molle ? 'm' : 'p') + (fp ? 'f' : 'c'); return m; }
+// r23 camboot v3: plate-bag outline - a SAPI "swimmer cut" front/back bag: wide rounded lower corners, sides that taper gently
+// toward the top, and angled shoulder cuts with rounded transitions (no sharp triangular points). Extruded with a small bevel.
+function plateBag(w, h, d, r) { const s = new THREE.Shape(); const x = w / 2, y = h / 2, rb = r * 0.9, rt = r * 0.55, cut = 0.058, inset = 0.03;
+  s.moveTo(-x + rb, -y); s.lineTo(x - rb, -y); s.quadraticCurveTo(x, -y, x, -y + rb);
+  s.lineTo(x, y - cut - rt); s.quadraticCurveTo(x, y - cut, x - rt * 0.8, y - cut + rt * 0.55);
+  s.lineTo(x - inset + rt * 0.4, y - rt * 0.5); s.quadraticCurveTo(x - inset, y, x - inset - rt, y);
+  s.lineTo(-x + inset + rt, y); s.quadraticCurveTo(-x + inset, y, -x + inset - rt * 0.4, y - rt * 0.5);
+  s.lineTo(-x + rt * 0.8, y - cut + rt * 0.55); s.quadraticCurveTo(-x, y - cut, -x, y - cut - rt);
+  s.lineTo(-x, -y + rb); s.quadraticCurveTo(-x, -y, -x + rb, -y);
+  const b = 0.004; const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 7 }); g.translate(0, 0, -(d - 2 * b) / 2); return g; }
 export function buildCarrier(hex, { fp = false } = {}) { const cust = !fp;
   const parts = { plain: [], molle: [] }; const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), S1 = new THREE.Vector3(1, 1, 1);
   const add = (geo, x, y, z, rx, ry, rz, tone, kind = 'plain', col = null) => { geo = geo.index ? geo.toNonIndexed() : geo; if (kind === 'molle') { /* box-project UVs from the pre-transform position + normal, one tile = 10 cm */ const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v; if (az >= ax && az >= ay) { u = p.getX(i); v = p.getY(i); } else if (ax >= ay) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getZ(i); } uv[i * 2] = u * 10; uv[i * 2 + 1] = v * 10; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); } else geo.deleteAttribute('uv');
@@ -39,7 +49,7 @@ export function buildCarrier(hex, { fp = false } = {}) { const cust = !fp;
   // ---- r17b: everything is placed in the final frame (y up from the spine003 bone). Sternal notch ~ +0.18, collarbones just under it: the front plate bag runs +0.165 (top, just under the collarbones) to -0.125,
   // the mag placard sits on its lower half, the admin pouch on the upper chest, the cummerbund wraps the lower ribs (-0.26..-0.06). Customize measures the leaning rig (bone frame), FP the upright body.
   const YC = 0.02, FZ = cust ? 0.131 : 0.157, FR = cust ? -0.12 : -0.17, TF = Math.tan(FR); const fz = (y, k) => FZ + k + (y - YC) * TF; /* panel-relative z that follows the tilt */
-  bx(0.27, 0.29, 0.026, 0, YC, fz(YC, 0.006), 1.0, 'molle', FR, 0, 0, 0.004);
+  add(plateBag(0.272, 0.292, 0.026, 0.042), 0, YC, fz(YC, 0.006), FR, 0, 0, 1.0, 'molle'); /* r23 v3: SAPI swimmer-cut bag with soft rounded corners */
   bx(0.285, 0.012, 0.03, 0, 0.165, fz(0.165, 0.015), 0.8, 'plain', FR, 0, 0, 0.004); /* piped top edge */
   // ---- mag placard: three open-top rifle mag pouches, the polymer mags show over the top, bungee retention across each mouth
   const PY = -0.038; const PZ = (y) => fz(y, 0.018); const magTone = [0.9, 1.0, 0.95];
@@ -78,8 +88,19 @@ export function buildCarrier(hex, { fp = false } = {}) { const cust = !fp;
   // ---- shoulder straps (front panel top -> over the shoulder -> rear panel top), padded; each leg is a box oriented along its segment
   const seg = (P, Q, w, t, tone) => { const d = new THREE.Vector3().subVectors(Q, P), L = d.length(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.normalize()); const e = new THREE.Euler().setFromQuaternion(q); const c = new THREE.Vector3().addVectors(P, Q).multiplyScalar(0.5); bx(w, t, L + 0.006, c.x, c.y, c.z, tone, 'plain', e.x, e.y, e.z, 0.003); };
   const SY = cust ? 0.19 : 0.2; for (const sx of [-1, 1]) { const X = sx * (cust ? 0.1 : 0.108); const P0 = new THREE.Vector3(sx * 0.088, 0.16, fz(0.16, 0.012)), P1 = new THREE.Vector3(X, SY, 0.03), P2 = new THREE.Vector3(X, SY, -0.1), P3 = new THREE.Vector3(sx * 0.088, 0.16, -0.205); const sT = cust ? 1 : 0.62; seg(P0, P1, 0.04, 0.01, 0.72 * sT); seg(P1, P2, 0.044, 0.012, 0.78 * sT); seg(P2, P3, 0.04, 0.01, 0.72 * sT); }
+  // ---- r23 camboot v3: extra grounded SWAT armour, all in the carrier colour (painted with the vest)
+  // padded neck / throat collar yoke: a soft curved pad sitting on the upper chest between the shoulder straps, plus the rear collar pad
+  { const cy = 0.172; bx(0.15, 0.04, 0.034, 0, cy, fz(cy, 0.012), 1.05, 'plain', FR, 0, 0, 0.014); for (const sx of [-1, 1]) bx(0.05, 0.036, 0.03, sx * 0.088, cy - 0.004, fz(cy, 0.004) - 0.004, 1.0, 'plain', FR, sx * 0.45, 0, 0.012);
+    bx(0.16, 0.038, 0.032, 0, 0.176, -0.2, 1.0, 'plain', -0.25, 0, 0, 0.013); }
+  // lower-abdominal dangler: a flat armour flap hung from the bottom edge of the front plate bag on two short straps
+  { const dy = -0.2, dz = fz(dy, 0.012) + 0.05; bx(0.18, 0.105, 0.02, 0, dy + 0.005, dz - 0.028, 0.96, 'molle', FR * 0.5, 0, 0, 0.01); for (const sx of [-1, 1]) bx(0.024, 0.05, 0.008, sx * 0.06, -0.135, dz - 0.004, 0.75, 'plain', 0, 0, 0, 0.002);
+    bx(0.17, 0.012, 0.022, 0, dy - 0.045, dz - 0.028, 0.8, 'plain', 0, 0, 0, 0.004); }
+  // side ballistic plate pouches on the cummerbund (both sides), rounded
+  for (const sx of [-1, 1]) { const pp = lerpP(-0.16); bx(0.026, 0.15, 0.12, sx * (pp[3] + off + 0.012), -0.16, (pp[1] + pp[2]) / 2 - 0.005, 1.04, 'molle', 0, 0, 0, 0.01); }
+  // IFAK pouch on the right rear-side of the cummerbund (-x), below the buckle
+  { const pp = lerpP(-0.17); bx(0.05, 0.1, 0.075, -(pp[3] + off + 0.024), -0.2, (pp[1] + pp[2]) / 2 - 0.07, 1.08, 'plain', 0, -0.5, 0, 0.01); bx(0.03, 0.012, 0.004, -(pp[3] + off + 0.05), -0.165, (pp[1] + pp[2]) / 2 - 0.07, 1.6, 'plain', 0, -0.5, 0, 0.001); }
   // ---- rear panel + drag handle
-  bx(0.265, 0.285, 0.026, 0, 0.03, -0.152, 0.95, 'molle', -0.25, 0, 0, 0.004); bx(0.1, 0.016, 0.014, 0, 0.17, -0.2, 0.6, 'plain', -0.25, 0, 0, 0.004);
+  add(plateBag(0.268, 0.288, 0.026, 0.042), 0, 0.03, -0.152, -0.25, 0, 0, 0.95, 'molle'); bx(0.1, 0.016, 0.014, 0, 0.17, -0.2, 0.6, 'plain', -0.25, 0, 0, 0.004);
   const g = new THREE.Group(); g.name = 'carrier18'; const meshes = []; const base = new THREE.Color(hex);
   for (const kind of ['plain', 'molle']) { const list = parts[kind]; let n = 0; for (const p of list) n += p.attributes.position.count; if (!n) continue; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), C = new Float32Array(n * 3), T = new Float32Array(n), K = new Float32Array(n * 3); let o = 0;
     for (const p of list) { const c = p.attributes.position.count; P.set(p.attributes.position.array, o * 3); N.set(p.attributes.normal.array, o * 3); if (p.attributes.uv) U.set(p.attributes.uv.array, o * 2); const ud = p.userData || { tone: 1 }; const cc = ud.col != null ? new THREE.Color(ud.col) : null; for (let i = 0; i < c; i++) { T[o + i] = ud.tone ?? 1; if (cc) { K[(o + i) * 3] = cc.r; K[(o + i) * 3 + 1] = cc.g; K[(o + i) * 3 + 2] = cc.b; } else K[(o + i) * 3] = -1; } o += c; }

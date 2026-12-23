@@ -16,6 +16,14 @@ function dressCrew(o, skinHex) { const skin = new THREE.Color(skinHex), c = new 
   o.traverse((q) => { if (!q.isSkinnedMesh) return; const geo = q.geometry, col = geo.attributes.color, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight; if (col && si && sw && q.name !== 'gloves') { const head = new Set(); q.skeleton.bones.forEach((b, i) => { if (/head|neck/.test(b.name)) head.add(i); });
       for (let i = 0; i < col.count; i++) { let wk = 0; for (let k = 0; k < 4; k++) if (head.has(si.getComponent(i, k))) wk += sw.getComponent(i, k); if (wk > 0.02) { c.setRGB(col.getX(i), col.getY(i), col.getZ(i)).lerp(skin, Math.min(1, wk * 1.5)); col.setXYZ(i, c.r, c.g, c.b); } } col.needsUpdate = true; }
     q.material = new THREE.MeshLambertMaterial({ vertexColors: !!col, color: col ? 0xffffff : 0x1d1e1d }); q.castShadow = false; }); }
+// r23 camboot v3: random crew looks from the Customize palettes; every crew member differs from the others in helmet, carrier and uniform colour
+function crewLooks(n) { // distinct tactical combos from the Customize palettes, shuffled each shift; neighbours never share helmet, carrier or uniform colour
+  const pre = [{ helmet: 'navy', armor: 'coyote', uniform: 'black', gloves: 'coyote' }, { helmet: 'ranger', armor: 'grey', uniform: 'ranger', gloves: 'black' }, { helmet: 'coyote', armor: 'navy', uniform: 'coyote', gloves: 'ranger' }, { helmet: 'black', armor: 'ranger', uniform: 'black', gloves: 'grey' }, { helmet: 'grey', armor: 'black', uniform: 'coyote', gloves: 'black' }];
+  for (let i = pre.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pre[i], pre[j]] = [pre[j], pre[i]]; }
+  return pre.slice(0, n).map((l) => Object.assign({ bala: 'on' }, l)); }
+const GRIP_R = [0.0517, -0.0671, 0.1962], SEAT_POLES = { R: [-0.42, 0.95, -0.05], L: [0.42, 0.95, -0.05] };
+const SEAT_GUN = { p: [-0.12, 1.27, 0.25], d: [0.80, -0.30, 0.40], roll: 0 }; // rig space: right-hand grip anchor in front of the right chest, bore across the body to his left, muzzle down
+const JOG_GUN = { p: [-0.10, 1.20, 0.24], d: [0.72, -0.36, 0.56] }, JOG_POLES = { R: [-0.45, 0.9, -0.2], L: [0.45, 0.9, -0.2] }; // rig space: right-hand grip anchor, bore direction (low ready, muzzle down-forward, angled to his left), roll about the bore
 export class Intro {
   constructor() {
     this.t = 0; this.done = false; const g = this.truck = new THREE.Group(); g.position.set(START_X, 0, Z); G.scene.add(g); g.name = 'swat_truck';
@@ -64,21 +72,24 @@ export class Intro {
     this.leds = [-1.0, 1.1].map((x) => { const l = new THREE.PointLight(0xf1ead8, 12.0, 7.5, 1.25); l.position.set(x, 2.2, 0); g.add(l); return l; });
     add(new THREE.BoxGeometry(0.02, 0.42, 0.9), new THREE.MeshBasicMaterial({ color: 0x3a6f95, toneMapped: false }), -2.37, 1.75, 0, I);
     this.dash = new THREE.PointLight(0x4a8cc0, 2.6, 5.0, 1.4); this.dash.position.set(-2.0, 1.6, 0); g.add(this.dash);
-    // two matte-black SF teammates on the opposite bench
-    this.mates = []; if (A.models.agent_rig) for (const [x, ph] of [[-1.05, 0], [0.55, 2]]) { const { o, B } = cloneRig(); tintRig(o, 0x171816, 0x232523, { shadow: true }); dressCrew(o, SKIN[this.mates.length % SKIN.length]); /* r19: matte fabric with natural skin on face/neck and dark charcoal (not navy, not pale) kit from the vertex colours, no pale specular sheen */ g.add(o);
+    // r23 camboot v3: the BearCat crew are the real customizable operator from Customize (same rig, helmet, knit balaclava,
+    // chin strap, combat shirt, MOLLE carrier, knee pads, leg holster and tactical gloves as the bodycam power-on shot), each
+    // painted with his own random look drawn from the Customize palettes (no two alike).
+    this.mates = []; const looks = crewLooks(2);
+    if (A.models.agent_rig && G.buildPlayerOperator) [[-1.05, 0], [0.55, 2]].forEach(([x, ph], i) => {
+      const op = G.buildPlayerOperator(); G.paintOperatorLook(op, looks[i]); const o = op.rig, B = op.B; o.name = 'crew' + i; g.add(o);
+      resetBones(Object.values(B)); for (const s of ['L', 'R']) B['hand' + s].scale.setScalar(0.88);
       // seated on the north bench: pelvis on the bench top, thighs forward, knees ~90 deg, boots flat on the floor
       const benchTop = 0.99, edgeZ = -0.53; o.position.set(x, 0, -0.84); o.updateMatrixWorld(true); const hip = B.hips.getWorldPosition(new THREE.Vector3()); g.worldToLocal(hip); o.position.y = benchTop + 0.09 - hip.y; o.updateMatrixWorld(true);
-      B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); B.head && B.head.rotateX(0.12 + ph * 0.02); o.updateMatrixWorld(true);
-      const L = (v) => g.localToWorld(new THREE.Vector3(...v));
-      for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1; const footT = L([x + sx * 0.15, 0.6, edgeZ + 0.16]); twoBoneIK(B['thigh' + s], B['shin' + s], B['foot' + s], footT, L([x + sx * 0.25, 1.4, edgeZ + 1.2])); const f = B['foot' + s]; aimBoneTo(f, B['toe' + s] || f.children[0] || f, L([x + sx * 0.17, 0.53, edgeZ + 0.45])); }
-      // rifle across the lap, muzzle down and to the side
-      const gun = A.models.ol_m4a1 ? A.models.ol_m4a1.scene.clone(true) : null; if (gun) { gun.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.envMapIntensity = 0.5; if (q.material.color) q.material.color.multiplyScalar(1.6); } }); const dir = new THREE.Vector3(-0.55, -0.62, 0.56).normalize(); gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir); gun.rotateZ(Math.PI / 2 * 0.9); gun.position.set(x + 0.02, 1.49, edgeZ - 0.02 + 0.09); g.add(gun); gun.updateMatrixWorld(true);
-        measureHand(B, 'L'); measureHand(B, 'R'); const gq = gun.getWorldQuaternion(new THREE.Quaternion()); const W = (a) => new THREE.Vector3(...a).applyQuaternion(gq); const P = (a) => gun.localToWorld(new THREE.Vector3(...a));
-        const fr = W([-0.5, -0.3, -0.8]), tr = W([0, 0.95, 0.3]); const wr = P([0, -0.075, 0.075]).addScaledVector(fr, -0.075); twoBoneIK(B.upper_armR, B.forearmR, B.handR, wr, L([x - 0.9, 1.0, 0.1])); orientHand(B.handR, fr, tr); curl(B, 'R', { index: 0.4, middle: 1.3, ring: 1.35, pinky: 1.35, thumb: 0.6 });
-        const fl = W([0.85, 0.4, -0.15]), tl = W([0, 0.1, -1]); const wl = P([0, -0.035, -0.16]).addScaledVector(fl, -0.07); twoBoneIK(B.upper_armL, B.forearmL, B.handL, wl, L([x + 0.9, 1.0, 0.1])); orientHand(B.handL, fl, tl); curl(B, 'L', { index: 1.0, middle: 1.05, ring: 1.05, pinky: 1.05, thumb: 0.45 }); }
+      B.hips.rotateX(-0.1); B.spine003 && B.spine003.rotateX(0.06); o.updateMatrixWorld(true);
+      const Lw = (v) => g.localToWorld(new THREE.Vector3(...v));
+      for (const s of ['L', 'R']) { const sx = s === 'L' ? 1 : -1; const footT = Lw([x + sx * 0.15, 0.6, edgeZ + 0.16]); twoBoneIK(B['thigh' + s], B['shin' + s], B['foot' + s], footT, Lw([x + sx * 0.25, 1.4, edgeZ + 1.2])); const f = B['foot' + s]; aimBoneTo(f, B['toe' + s] || f.children[0] || f, Lw([x + sx * 0.17, 0.53, edgeZ + 0.45])); }
       o.updateMatrixWorld(true);
-      const fit = (name, w, col, bone, off) => { const s = A.models[name]; if (!s || !bone) return null; const c = s.scene.clone(true); c.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setHex(col); q.material.roughness = 0.8; } }); const bb = new THREE.Box3().setFromObject(c); const sz = bb.getSize(new THREE.Vector3()); c.position.sub(bb.getCenter(new THREE.Vector3())); const wr = new THREE.Group(); wr.add(c); wr.scale.setScalar(w / sz.x); const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); wr.position.copy(p).add(new THREE.Vector3(...off)); wr.rotation.x = -0.1; g.add(wr); return wr; };
-      this.mates.push({ m: o, B, carrier: fit('gear_carrier', 0.47, 0x444842, B.spine003, [0, -0.1, 0.03]), helmet: fit('gear_helmet', 0.27, 0x3a3e3a, B.head, [0, 0.12, 0.01]), gun, ph: Math.random() * 6 }); }
+      // carbine held two-handed at a seated low ready, parented to the chest so breathing / jolts carry it with the body
+      const gun = G.previewGun ? G.previewGun('carbine') : null; if (gun) { gun.traverse((q) => { if (q.isMesh && q.material.color) q.material.color.multiplyScalar(1.25); }); B.spine003.add(gun); }
+      const m = { m: o, B, op, carrier: op.carrier, helmet: op.helmet, gun, ph: i * 2.3 + Math.random() * 1.5, look: looks[i], y0: o.position.y, seatQ: {}, seed: i };
+      for (const k in B) m.seatQ[k] = B[k].quaternion.clone();
+      this.mates.push(m); this.poseSeat(m, 0.0, true); });
     this.crew = this.mates[1] || null; if (this.crew) this.crew.x0 = 0.55; this.exitPath = [[0.55, -0.84], [1.3, -0.5], [2.7, -0.35], [3.5, -0.6], [4.4, -2.0], [5.4, -4.0], [5.8, -6.2]];
     // r19: the scene's existing hemisphere light (no new light, no shader change) is lifted while the camera is inside / at the rear, then fades back so the store stays a night scene
     this.hemi = G.scene.children.find((c) => c.isHemisphereLight) || null; if (this.hemi) { this.hemi0 = { i: this.hemi.intensity, g: this.hemi.groundColor.clone(), s: this.hemi.color.clone() }; this.hemiG = new THREE.Color(0x242321); this.hemiS = new THREE.Color(0xa4a8ac); /* neutral, slightly warm ambient: a blue sky tint turned the dark kit pale blue */ }
@@ -98,18 +109,68 @@ export class Intro {
   stopAudio(fast) { const ctx = AU.ctx; if (!ctx || !this.eng) return; const tc = fast ? 0.05 : 0.6; this.eng.gain.setTargetAtTime(0.0001, ctx.currentTime, tc); this.tire.gain.setTargetAtTime(0.0001, ctx.currentTime, tc * 0.5); if (this.siren) this.siren.gain.setTargetAtTime(fast ? 0.0001 : 0.035, ctx.currentTime, tc); setTimeout(() => { for (const o of this.oscs) try { o.stop(); } catch (e) {} }, 3000); }
   skip() { if (this.done) return; this.skipped = true; this.finish(); }
 
+  // seated crew pose for time t: base seat + breathing + road jolts + braking brace + head glances + small rifle adjustments, then the two-handed grip
+  poseSeat(m, t, init) {
+    const B = m.B, o = m.m; for (const k in m.seatQ) B[k].quaternion.copy(m.seatQ[k]);
+    const ph = m.ph, moving = t < DRIVE, roll = moving ? 1 - t / DRIVE : 0;
+    // breathing: out of phase per crew member, ~14 breaths/min, chest and shoulders rise a little
+    const br = Math.sin(t * 1.45 + ph); const chest = 0.012 * br;
+    if (B.spine002) B.spine002.rotateX(-chest); if (B.spine003) B.spine003.rotateX(-chest * 0.8);
+    // suspension: small jolts while rolling (follows the truck's own bump), and a forward brace as the truck brakes to a stop
+    const jolt = moving ? (Math.sin(t * 11 + ph * 0.3) * 0.5 + Math.sin(t * 4.3) * 0.5) * (0.4 + roll) : 0;
+    const brake = ss(DRIVE - 1.1, DRIVE - 0.15, t) * (1 - ss(DRIVE + 0.25, DRIVE + 1.1, t));
+    const lean = 0.11 * brake + 0.012 * jolt;
+    if (B.spine001) B.spine001.rotateX(lean * 0.5); if (B.spine002) B.spine002.rotateX(lean * 0.5);
+    o.position.y = m.y0 + 0.004 * jolt - 0.006 * brake;
+    // small weight shifts: torso sway, knees
+    const sway = Math.sin(t * 0.37 + ph * 1.7) * 0.018; if (B.spine001) B.spine001.rotateZ(sway);
+    // head: slow glances - toward the teammate across / beside him, the side windows, and the rear doors as they pull up; different timing per man
+    const sd = m.seed; const g1 = Math.sin(t * 0.31 + sd * 2.1), g2 = Math.sin(t * 0.53 + 1.3 + sd * 0.9);
+    let yaw = 0.55 * g1 * (0.55 + 0.45 * Math.sin(t * 0.17 + sd)) + 0.12 * g2;
+    const rear = ss(DRIVE - 1.6 + sd * 0.5, DRIVE - 0.4 + sd * 0.5, t) * (1 - ss(DRIVE + 1.2 + sd * 0.3, DRIVE + 2.0 + sd * 0.3, t));
+    yaw = yaw * (1 - rear) + (sd === 0 ? 0.62 : 0.5) * rear; // look back toward the rear doors before they open
+    const pitch = 0.06 + 0.05 * Math.sin(t * 0.43 + sd * 1.1) - 0.05 * brake;
+    if (B.neck) { B.neck.rotation.order; B.neck.rotateY(yaw * 0.4); B.neck.rotateX(pitch * 0.4); } if (B.head) { B.head.rotateY(yaw * 0.6); B.head.rotateX(pitch * 0.6); }
+    o.updateMatrixWorld(true);
+    if (m.gun) {
+      // rifle: seated low ready across the chest; slight angle adjustments, tucked a touch closer as the truck slows / brakes
+      const tuck = ss(DRIVE - 2.2, DRIVE, t) * 0.6 + 0.4 * brake;
+      const adj = Math.sin(t * 0.6 + ph) * 0.025;
+      const d = new THREE.Vector3(...SEAT_GUN.d); d.x += adj; d.y += 0.05 * tuck - 0.01 * br + 0.015 * jolt; d.normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d); if (SEAT_GUN.roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), SEAT_GUN.roll));
+      // keep the rifle upright (top of the receiver up)
+      { let best = -9, bq = q.clone(); for (let a = 0; a < 6.283; a += 0.025) { const qq = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq); if (up.y > best) { best = up.y; bq = qq; } } q.copy(bq); }
+      const rig = o; rig.updateMatrixWorld(true);
+      const anchor = rig.localToWorld(new THREE.Vector3(SEAT_GUN.p[0], SEAT_GUN.p[1] + 0.006 * br - 0.02 * tuck, SEAT_GUN.p[2] - 0.015 * tuck));
+      const wq = rig.getWorldQuaternion(new THREE.Quaternion()).multiply(q);
+      const H = GRIP_R; const gp = anchor.clone().sub(new THREE.Vector3(...H).applyQuaternion(wq));
+      const par = m.gun.parent; m.gun.quaternion.copy(par.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.gun.position.copy(par.worldToLocal(gp.clone()));
+      m.gun.updateMatrixWorld(true);
+      G.crewRifleGrip(m.op, m.gun, SEAT_POLES);
+    }
+    o.updateMatrixWorld(true);
+  }
   // one teammate stands up once the doors are open and jogs out ahead of the camera (the camera has turned away by then, so the pose swap is not seen)
   startExit(m) { const o = m.m, B = m.B; this.truck.position.x = this.truck.position.x; this.truck.updateMatrixWorld(true); /* a stale truck matrix (e.g. when the clock is jumped) put his kit in the wrong place */ resetBones(Object.values(B)); o.rotation.y = Math.PI / 2; o.position.set(m.x0, 0, -0.84); const clip = THREE.AnimationClip.findByName(A.models.agent_rig.animations, 'Jog_Fwd_Loop'); m.mixer = new THREE.AnimationMixer(o); if (clip) m.mixer.clipAction(clip).play(); m.mixer.update(0); o.updateMatrixWorld(true); const g = this.truck;
-    const stick = (obj, bone, off, q) => { if (!obj || !bone) return; const p = bone.getWorldPosition(new THREE.Vector3()); g.worldToLocal(p); obj.position.copy(p).add(off); obj.quaternion.copy(q); bone.attach(obj); };
-    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.1);
-    stick(m.carrier, B.spine003, new THREE.Vector3(0.03, -0.1, 0), qy.clone().multiply(qx)); stick(m.helmet, B.head, new THREE.Vector3(0.01, 0.12, 0), qy.clone().multiply(qx));
-    if (m.gun) { const gq = m.gun.quaternion.clone(); const gp = new THREE.Vector3(0.02, 1.27, 0.31).applyQuaternion(qy).add(new THREE.Vector3(m.x0, 0, -0.84)); m.gun.position.copy(gp); m.gun.quaternion.copy(qy.clone().multiply(gq)); m.gun.visible = true; B.spine003.attach(m.gun); }
+    // r23 camboot v3: carrier, helmet and gun are already bone-parented on the Customize operator; just stand him up and hold the rifle two-handed
+    if (m.gun) m.gun.visible = true; this.poseJog(m);
     m.d = 0; m.out = true; }
+  // hop-out / jog: rifle at a two-handed low ready across the chest, muzzle down-left, stock tucked into the right shoulder pocket
+  poseJog(m) {
+    if (!m.gun) return; const o = m.m, B = m.B; o.updateMatrixWorld(true);
+    for (const s of ['L', 'R']) B['hand' + s].scale.setScalar(0.88);
+    const d = new THREE.Vector3(...JOG_GUN.d).normalize(); const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d);
+    { let best = -9, bq = q.clone(); for (let a = 0; a < 6.283; a += 0.025) { const qq = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a)); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qq); if (up.y + 0.25 * up.z > best) { best = up.y + 0.25 * up.z; bq = qq; } } q.copy(bq); }
+    const anchor = o.localToWorld(new THREE.Vector3(...JOG_GUN.p)); const wq = o.getWorldQuaternion(new THREE.Quaternion()).multiply(q);
+    const gp = anchor.clone().sub(new THREE.Vector3(...GRIP_R).applyQuaternion(wq)); const par = m.gun.parent;
+    m.gun.quaternion.copy(par.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.gun.position.copy(par.worldToLocal(gp.clone())); m.gun.updateMatrixWorld(true);
+    G.crewRifleGrip(m.op, m.gun, JOG_POLES); o.updateMatrixWorld(true);
+  }
   // after the cutscene ends he keeps jogging towards the cruiser for a few more seconds (driven from his own render callback), then drops out of the scene
   runOn(m) { let last = performance.now(); const body = []; m.m.traverse((q) => { if (q.isSkinnedMesh) body.push(q); }); const P = this.exitPath; let tot = 0; for (let i = 0; i < P.length - 1; i++) tot += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
     body[0].onBeforeRender = () => { const n = performance.now(), dt = Math.min(0.1, (n - last) / 1000); last = n; if (!m.out) return; this.stepExit(m, dt); if (m.d >= tot - 0.05) { m.out = false; m.m.visible = false; if (m.carrier) m.carrier.visible = false; if (m.helmet) m.helmet.visible = false; if (m.gun) m.gun.visible = false; } }; }
   stepExit(m, dt) { if (!m.out) return; const P = this.exitPath; m.d += dt * 2.2; let d = m.d, i = 0; while (i < P.length - 2 && d > Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])) { d -= Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); i++; }
-    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = Math.min(1, d / L); m.m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); const want = Math.atan2(b[0] - a[0], b[1] - a[1]); let dy = want - m.m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.m.rotation.y += dy * Math.min(1, dt * 7); m.mixer.update(dt); }
+    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = Math.min(1, d / L); m.m.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u); const want = Math.atan2(b[0] - a[0], b[1] - a[1]); let dy = want - m.m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.m.rotation.y += dy * Math.min(1, dt * 7); m.mixer.update(dt); this.poseJog(m); }
   update(dt) {
     if (this.done) return true; this.t += dt; const t = this.t; const cam = G.camera; const g = this.truck;
     const k = ease(t / DRIVE); const x = START_X + (END_X - START_X) * k; g.position.x = x; const moving = t < DRIVE; const sp = moving ? (1 - t / DRIVE) : 0;
@@ -122,7 +183,7 @@ export class Intro {
     if (this.roofLight) { this.roofLight.color.setHex(ph ? 0xff1020 : 0x1840ff); this.roofLight.intensity = 30 * Math.max(fl, fr) * (1 - 0.55 * inside); }
     if (this.sirenOsc && AU.ctx) { const now = AU.ctx.currentTime; let f; if (moving) { const u = (t % 3.6) / 3.6; f = 600 + 800 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } else { const u = (t % 0.42) / 0.42; f = 700 + 750 * (0.5 - 0.5 * Math.cos(u * Math.PI * 2)); } this.sirenOsc.frequency.setTargetAtTime(f, now, 0.02); }
     if (this.crew && !this.skipped && !this.crew.out && t > DRIVE + 1.6) this.startExit(this.crew); if (this.crew && this.crew.out) this.stepExit(this.crew, dt);
-    for (const m of this.mates) { if (m.out) continue; const bb = moving ? Math.sin(t * 9 + m.ph) * 0.004 : 0; m.m.position.x += 0; m.m.rotation.z = bb; if (m.gun) m.gun.rotation.z += 0; }
+    for (const m of this.mates) { if (m.out) continue; this.poseSeat(m, t); }
     // doors
     if (t > DRIVE + 0.35 && !this.clank) { this.clank = true; AU.play('mc_magin1', { vol: 1, rate: 0.5 }); AU.play('fd_barge1', { vol: 0.6, rate: 0.6 }); }
     const dk = ease((t - DRIVE - 0.45) / 0.9); for (const d of this.doors) d.piv.rotation.y = d.s * dk * 1.9;
