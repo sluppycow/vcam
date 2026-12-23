@@ -5,7 +5,8 @@ import { G, A, collide, losClear, litAt, emit } from './state.js';
 import { AU } from './audio.js';
 import { fx } from './weapons.js';
 import { Foley } from './actorfoley.js';
-const V = () => new THREE.Vector3(); const _a = V(), _b = V(), _c = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z); // r24: V(x, y, z) used to drop its arguments (always (0,0,0)), which made poseCuffed / poseHandsUp aim straight back
+const _a = V(), _b = V(), _c = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // Character outlines were a game-y highlight (red/yellow/green hulls). They read as cartoony, so they are off; the HUD tags (ARMED SUSPECT / SUSPECT COMPLIANT / HOSTAGE) carry the info.
 const OUTLINES = false;
 function outlineMat(color) {
@@ -57,7 +58,20 @@ export class Person {
     const grip = B.hand_r.getWorldPosition(V()).addScaledVector(d, -0.02); const shl = B.upperarm_l.getWorldPosition(V()); const mid = V().addVectors(shl, grip).multiplyScalar(0.5).add(V(0, -0.12, 0)).addScaledVector(d, 0.05);
     aimBone(B.upperarm_l, B.lowerarm_l, V().subVectors(mid, shl)); aimBone(B.lowerarm_l, B.hand_l, V().subVectors(grip, B.lowerarm_l.getWorldPosition(V()))); }
   poseHandsUp(k = 1) { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, 0.25, 0).addScaledVector(r, s * 0.9).addScaledVector(this.fwd(), 0.15), k); aimBone(la, h, V(0, 1, 0).addScaledVector(r, s * 0.1).addScaledVector(this.fwd(), 0.1), k); } }
-  poseCuffed() { const B = this.B; if (!B.upperarm_r) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate(); for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l; aimBone(ua, la, V(0, -1, 0).addScaledVector(b, 0.45).addScaledVector(r, s * 0.15)); aimBone(la, h, V(0, -0.2, 0).addScaledVector(r, -s * 0.9).addScaledVector(b, 0.3)); } }
+  // r24: cuffed / zip-tied behind the back. Two-bone IK per arm: the wrist goes to a point just behind the lumbar spine / belt line,
+  // ~6 cm off the midline so the two wrists sit ~12 cm apart; the elbow pole points down, back and slightly out, so the elbow
+  // flexes the natural way (forearm folding toward the upper arm's front) and stays behind the ribs instead of winging out sideways.
+  poseCuffed(k = 1) { const B = this.B; if (!B.upperarm_r || !B.pelvis) return; const r = V(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate();
+    const pel = B.pelvis.getWorldPosition(V()); const names = ['upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r'];
+    const before = k < 1 ? names.map((n) => B[n].quaternion.clone()) : null;
+    for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l;
+      const tgt = pel.clone().addScaledVector(b, 0.17).add(V(0, 0.07, 0)).addScaledVector(r, s * 0.06);
+      const S = ua.getWorldPosition(V()); const pole = S.clone().addScaledVector(b, 0.9).addScaledVector(r, s * 0.2).add(V(0, -0.35, 0)); // r24: pole mostly BEHIND the shoulder, so the elbow sits back and the forearm folds forward to the wrists (the old down-heavy pole bent the elbow backward)
+      ik2(ua, la, h, tgt, pole); }
+    if (before) names.forEach((n, i) => { const q = B[n].quaternion.clone(); B[n].quaternion.copy(before[i]).slerp(q, k); });
+    this.model.updateMatrixWorld(true); }
+  // blend factor that eases the arms from the surrender pose into the cuffed pose after cuffing (~0.45 s)
+  cuffBlend(dt) { if (!this.cuffed) return 0; this.cuffK = Math.min(1, (this.cuffK || 0) + dt * 2.2); const k = this.cuffK; return k * k * (3 - 2 * k); }
   takeHit(dmg, dir, point, part) { if (this.dead) return; this.hp -= dmg; this.lastHit = G.time; AU.play(this.kind === 'hostage' && this.female ? 'fd_whimper_f' : 'fd_whimper_m', { pos: point.toArray(), vol: 0.8 }); this.onHit && this.onHit(dmg, dir, part); if (this.hp <= 0) this.die(dir); else if (!this.cuffed) this.play('Hit_Chest', { once: true, fade: 0.05 }), this.hitT = 0.5; }
   die(dir) { if (this.knife) this.knife.visible = false; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.1 }); for (const h of this.outs) h.visible = false; this.onDie && this.onDie(); }
   // visibility & outline
@@ -337,7 +351,10 @@ function liveLayer(P_, dt, P, o) {
   const rate = o.rate, br = Math.sin(t * rate + L.ph) * 0.72 + Math.sin(t * rate * 2 + L.ph * 1.7) * 0.28;
   const s2 = B.spine_02, s3 = B.spine_03;
   rotW(s2, rt, -o.breath * 0.55 * br); rotW(s3, rt, -o.breath * 0.45 * br);
-  if (s3) { const wp = s3.getWorldPosition(new THREE.Vector3()); wp.y += o.lift * br; s3.position.copy(s3.parent.worldToLocal(wp)); s3.updateWorldMatrix(false, true); }
+  // r24: Idle_Loop doesn't rewrite spine_03.position every frame, so the breathing lift used to accumulate frame to frame;
+  // when br stayed negative for a while spine_03 sank past spine_02 and flipped the torso/arms upside down. Always start from the rest position.
+  if (s3) { if (!s3.userData.restPos) s3.userData.restPos = s3.position.clone(); s3.position.copy(s3.userData.restPos); s3.updateWorldMatrix(false, true);
+    const wp = s3.getWorldPosition(new THREE.Vector3()); wp.y += o.lift * br; s3.position.copy(s3.parent.worldToLocal(wp)); s3.updateWorldMatrix(false, true); }
   for (const sd of ['r', 'l']) { const cl = P_.model.getObjectByName('clavicle_' + sd); if (cl) rotW(cl, f, (sd === 'r' ? -1 : 1) * o.shoulder * br); }
   // weight shift: slow lateral sway of the torso (standing only)
   if (o.weight) { L.wPh += dt * 0.55; const w = Math.sin(L.wPh + L.ph) * 0.6 + Math.sin(L.wPh * 0.37 + 1.0) * 0.4; rotW(s2, f, w * o.weight); if (B.pelvis) rotW(B.pelvis, AX_UP, w * o.weight * 0.6); }
@@ -402,7 +419,9 @@ export class Robber extends Person {
       aimBone(ca, fo, f.clone().multiplyScalar(-1).add(V().set(0, -0.05, 0)), k);
       if (bl) aimBone(fo, bl, f.clone().multiplyScalar(-1).add(V().set(0, -0.35, 0)), k); }
     if (this.B.spine_02 && this.B.spine_03) aimBone(this.B.spine_02, this.B.spine_03, V().set(0, 1, 0).addScaledVector(f, 0.12), k);
-    if (cuffed) this.poseCuffed(); else this.poseHeadHands(k);
+    // r24: always lay down the hands-behind-head pose first, even once fully cuffed, so the IK starts from the same arm twist every frame
+    // (skipping it at ck = 1 made the upper arms / forearms snap to a different roll on the frame the cuff blend finished)
+    if (cuffed) { const ck = this.cuffBlend(dt); this.poseHeadHands(k); this.poseCuffed(ck); } else this.poseHeadHands(k);
   }
   poseHeadHands(k = 1) { const B = this.B; if (!B.upperarm_r || !B.head) return; const r = V().set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); const b = this.fwd().negate(); const hd = B.head.getWorldPosition(V());
     for (const s of [1, -1]) { const ua = s > 0 ? B.upperarm_r : B.upperarm_l, la = s > 0 ? B.lowerarm_r : B.lowerarm_l, h = s > 0 ? B.hand_r : B.hand_l;
@@ -625,17 +644,22 @@ export class Robber extends Person {
     else { const e = G.camera.getWorldPosition(V()); const miss = e.clone().add(V((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 1.5)); const dir = V().subVectors(miss, mp).normalize(); const r = new THREE.Raycaster(mp, dir, 0.3, 40).intersectObjects(G.solids, false)[0]; if (r) fx.impact(r.point, r.face ? r.face.normal.clone().transformDirection(r.object.matrixWorld) : dir.clone().negate()); }
   }
 }
+Person.prototype.poseKneel = Robber.prototype.poseKneel; Person.prototype.poseHeadHands = Robber.prototype.poseHeadHands;
 export class Hostage extends Person {
   constructor(model, x, z, yaw, pose) { super('hostage', model, x, z, yaw); this.female = /woman/.test(model); this.secured = false; this.pose = pose; this.whT = 2 + Math.random() * 4; this.play(pose === 'kneel' ? 'Cower_Loop' : 'Idle_Scared_Loop', { fade: 0 }); this.mixer.update(Math.random() * 2); }
   onHit() { G.stats.hostageHit++; window.UI && UI.warn('HOSTAGE HIT — HOLD FIRE!', 'red'); }
-  secure() { this.secured = true; this.omat.color.set(0x60ffa0); G.stats.rescued++; const line = ['Thank you, thank you...', 'Oh God... okay. Okay.', 'Please get me out of here!'][Math.random() * 3 | 0]; window.UI && UI.sub('HOSTAGE: "' + line + '"', 2.5); AU.speak(line, { rate: 1.1, pitch: this.female ? 1.3 : 1, male: !this.female }); this.play('Crouch_Idle_Loop', { fade: 0.6 }); }
+  secure() { this.secured = true; this.omat.color.set(0x60ffa0); G.stats.rescued++; const line = ['Thank you, thank you...', 'Oh God... okay. Okay.', 'Please get me out of here!'][Math.random() * 3 | 0]; window.UI && UI.sub('HOSTAGE: "' + line + '"', 2.5); AU.speak(line, { rate: 1.1, pitch: this.female ? 1.3 : 1, male: !this.female }); this.play('Idle_Loop', { fade: 0.4 }); this.kneelK = 0; this.cuffK = 0; } // r24: kneel down from the standing clip (the crouch clip is already lowered; poseKneel would sink it through the floor)
   // r22: hostages breathe anxiously (faster, deeper), shiver in the shoulders and raised hands, and glance nervously around
   liveHostage(dt, P) { if (this.dead) return; const cower = this.pose === 'kneel' && !this.secured;
     const o = this.secured ? { rate: 2.0, breath: 0.02, lift: 0.004, shoulder: 0.025, weight: 0, glance: 0.4, lookAt: P.pos, lookChance: 0.4, gMin: 3, gMax: 6, gSpeed: 1.6, headBob: 0.004, trem: 0.004 }
       : { rate: cower ? 3.0 : 2.8, breath: 0.034, lift: 0.007, shoulder: 0.04, weight: 0, glance: 0.55, lookAt: P.pos, lookChance: 0.45, gMin: 1.6, gMax: 3.6, gSpeed: 2.2, headBob: 0.006, trem: 0.011 };
     liveLayer(this, dt, P, o); }
   update(dt, P) { if (!this.dead) { this.whT -= dt; if (this.whT <= 0 && !this.secured) { this.whT = 4 + Math.random() * 6; AU.play(Math.random() < 0.5 ? (this.female ? 'fd_whimper_f' : 'fd_whimper_m') : 'fd_breath_m', { pos: this.headPos().toArray(), vol: 0.5 }); } }
-    this.baseUpdate(dt); if (!this.dead && this.secured) this.poseHandsUp(0.5); else if (!this.dead && this.pose === 'handsup') this.poseHandsUp(); this.liveHostage(dt, P); this.syncHB(); }
+    this.baseUpdate(dt);
+    // r24: a secured hostage is knelt down with the wrists zip-tied behind the back (was: half-blended hands-up on top of the crouch clip, arms tangled at the face)
+    if (!this.dead && this.secured) { this.cuffed = true; this.poseKneel(dt, true); }
+    else if (!this.dead && this.pose === 'handsup') this.poseHandsUp();
+    this.liveHostage(dt, P); this.syncHB(); }
 }
 const ROB_SPOTS = { store: [[-1.1, -1.5, 0], [2.3, 1.8, 3], [6.8, -4.6, 0.8], [-8.3, -1.6, 1.6], [7.8, 2.6, -1.6]], hall: [[5, -7.3, -1.5], [-4.5, -7.3, 1.5]], storage: [[-1.8, -12.2, 0], [1.8, -10.0, -2]], cooler: [[8.4, -13.0, -0.7], [5.0, -12.6, 0.5]], office: [[-4.6, -13.0, -0.6], [-8.7, -9.6, 2.4]] };
 const HOS_SPOTS = [[-5.3, -12.2, 0, 'kneel'], [1.4, -13.0, 0.3, 'kneel'], [5.2, -4.0, 2.4, 'handsup'], [8.2, -10.0, -1.5, 'kneel']];
