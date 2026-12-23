@@ -28,16 +28,42 @@
     <button id="bReload" class="tb">RELOAD</button><button id="bLight" class="tb">LIGHT</button><button id="bSwap" class="tb">SWAP</button><button id="bCrouch" class="tb">CROUCH</button>
   </div>
 </div>
-<div id="menu" class="screen">
-  <div class="col">
-    <div class="kick">211 IN PROGRESS · QUIK STOP · 4TH &amp; DELMAR</div>
-    <h1>VCAM</h1><div class="tag">TACTICAL BODYCAM · NO MONSTERS · JUST PEOPLE WITH GUNS</div>
-    <div id="load"><i></i></div><div id="loadMsg">Loading evidence locker...</div>
-    <div class="btns hidden" id="menuBtns"><button id="bPlay" class="mb primary">DEPLOY</button><button id="bCust" class="mb">CUSTOMIZE</button><button id="bSet" class="mb">SETTINGS</button></div>
-    <div class="help" id="helpPC">WASD move · Mouse aim · LMB fire · RMB ADS · Q/E lean · F peek/open/cuff · B breach · G yell · R reload · T light · 1/2 weapons · Shift sprint · Ctrl crouch · Esc pause</div>
+<div id="menu" class="screen pre">
+  <div class="mshade t"></div><div class="mshade b"></div>
+  <div class="msafe">
+    <i class="brk tl"></i><i class="brk tr"></i><i class="brk bl"></i><i class="brk br"></i>
+    <div class="mtl">
+      <div class="kick">211 IN PROGRESS · QUIK STOP · 4TH &amp; DELMAR</div>
+      <h1>VCAM</h1><div class="tag">TACTICAL BODYCAM · NO MONSTERS · JUST PEOPLE WITH GUNS</div>
+    </div>
+    <div class="mstamp"><div class="r1"><span class="sd">●</span> STANDBY <b>VCAM</b></div><div>SF-UNIT 04 · AXON BODY 4</div><div class="r4">X60A1132 · 1080p30 · <span id="mLook">B&amp;W EDGE</span></div><div class="r4" id="mClock">STANDBY · BUFFERING</div></div>
+    <div class="mload" id="mLoad"><div id="load"><i></i></div><div id="loadMsg">Loading evidence locker...</div></div>
+    <div class="mmeta"><b>●</b> CURRENT CALL · 2-11 ARMED ROBBERY · QUIK STOP 24HR · HOSTAGES INSIDE</div>
+    <div class="dock hidden" id="menuBtns">
+      <button id="bPlay" class="dk go">DEPLOY<small class="k">ENTER</small></button>
+      <button id="bCust" class="dk">CUSTOMIZE</button>
+      <button id="bSet" class="dk">SETTINGS</button>
+      <button id="bCtrl" class="dk">CONTROLS</button>
+      <div class="look" role="group" aria-label="Look"><button class="lk mlk" data-look="bw">B&amp;W EDGE</button><button class="lk mlk" data-look="color">COLOR</button></div>
+    </div>
   </div>
 </div>
-<div id="cust" class="screen hidden"><div class="custWrap"><canvas id="pv"></canvas><div class="custOpts" id="custOpts"></div></div><button id="custDone" class="mb primary">DONE</button></div>
+<div id="cust" class="screen hidden">
+  <div class="pvArea" id="pvArea"><canvas id="pv"></canvas><div class="pvLbl">LIVE PREVIEW · SF-UNIT 04</div><div class="pvRot">◄ SWIPE TO ROTATE ►</div></div>
+  <div class="cbay">
+    <div class="ch"><div class="t">OPERATOR &amp; LOADOUT</div><div class="s">SF-UNIT 04 · SAVED TO DEVICE</div></div>
+    <div class="ctabs" id="custTabs"></div>
+    <div class="copts" id="custOpts"></div>
+    <div class="csum" id="custSum"></div>
+    <div class="cfoot"><button id="custDone" class="fb back">BACK</button><button id="custDeploy" class="fb dep">SAVE &amp; DEPLOY</button></div>
+  </div>
+</div>
+<div id="controls" class="screen hidden"><div class="panel"><h2>CONTROLS</h2>
+  <div class="ctlGrid" id="ctlPC"><span>W A S D</span><em>MOVE</em><span>MOUSE</span><em>AIM / LOOK</em><span>LMB</span><em>FIRE</em><span>RMB</span><em>AIM DOWN SIGHTS</em><span>HOLD Q / E</span><em>LEAN LEFT / RIGHT</em><span>F</span><em>PEEK / OPEN / CUFF</em><span>B</span><em>BREACH</em><span>G</span><em>YELL</em><span>R</span><em>RELOAD</em><span>T</span><em>WEAPON LIGHT</em><span>1 / 2</span><em>PRIMARY / SIDEARM</em><span>SHIFT</span><em>SPRINT</em><span>CTRL</span><em>CROUCH</em><span>F / SPACE</span><em>MASH TO FIGHT OFF KNIFE</em><span>SPACE</span><em>SKIP INTRO</em><span>ESC</span><em>PAUSE</em></div>
+  <div class="ctlGrid" id="ctlTouch"><span>LEFT STICK</span><em>MOVE · PUSH FAR TO SPRINT</em><span>RIGHT SIDE DRAG</span><em>LOOK</em><span>FIRE</span><em>SHOOT</em><span>ADS</span><em>AIM DOWN SIGHTS (TAP)</em><span>LEAN L / R</span><em>LEAN (TAP)</em><span>PEEK CUFF</span><em>PEEK / OPEN / CUFF</em><span>BREACH · YELL</span><em>BREACH DOOR · SHOUT COMMANDS</em><span>RELOAD · SWAP</span><em>RELOAD · SWITCH WEAPON</em><span>LIGHT · CROUCH</span><em>WEAPON LIGHT · CROUCH</em><span>MASH!</span><em>FIGHT OFF KNIFE ATTACK</em><span>II</span><em>PAUSE</em></div>
+  <div class="help" id="helpPC">WASD move · Mouse aim · LMB fire · RMB ADS · Q/E lean · F peek/open/cuff · B breach · G yell · R reload · T light · 1/2 weapons · Shift sprint · Ctrl crouch · Esc pause</div>
+  <div class="btns"><button id="cBack" class="mb primary">BACK</button></div></div></div>
+<div id="bootFx"><div class="bootRec"><span>●</span> REC <b>VCAM</b></div></div>
 <div id="settings" class="screen hidden"><div class="panel"><h2>SETTINGS</h2>
   <div class="row"><span>BODYCAM SWAY</span><button id="sSway" class="opt">ON</button></div>
   <div class="row"><span>LOOK</span><div><button class="opt lk" data-look="bw">B&amp;W EDGE</button><button class="opt lk" data-look="color">COLOR</button></div></div>
