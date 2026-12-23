@@ -789,7 +789,7 @@ function struggle(dt) {
   if (n) { AU.play('fd_barge1', { vol: 0.35, rate: 1.2 + Math.random() * 0.5 }); if (Math.random() < 0.45) AU.effort('player'); }
   S.vocT -= dt; if (S.vocT <= 0) { S.vocT = 0.7 + Math.random() * 0.8; AU.effort('robber', r.headPos().toArray()); }
   S.pVocT -= dt; if (S.pVocT <= 0) { S.pVocT = 0.9 + Math.random() * 0.9; AU.effort('player'); AU.play('fd_breath_m', { vol: 0.7, rate: 1.5 }); }
-  if (S.n >= S.need) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; r.neckSnap(P); { const aw = new THREE.Vector3().subVectors(r.root.position, camera.position).setY(0); if (aw.lengthSq() > 1e-6) { r.pos.addScaledVector(aw.normalize(), 0.75); r.root.position.copy(r.pos); r.root.updateMatrixWorld(true); /* r20b: move pos, root is re-copied from pos every frame */ } } UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
+  if (S.n >= S.need) { G.struggle = null; G.knifeCd = 6.0; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; r.neckSnap(P); { const aw = new THREE.Vector3().subVectors(r.root.position, camera.position).setY(0); if (aw.lengthSq() > 1e-6) { r.pos.addScaledVector(aw.normalize(), 0.75); r.root.position.copy(r.pos); r.root.updateMatrixWorld(true); /* r20b: move pos, root is re-copied from pos every frame */ } } UI.warn('KNIFE STRIPPED — CQC TAKEDOWN', 'green', 2); }
   else if (S.t <= 0) { G.struggle = null; el.classList.remove('show'); if (r._fl0 && P.spot) { P.spot.distance = r._fl0[1]; P.spot.decay = r._fl0[2]; r._fl0 = undefined; } if (r.gun) r.gun.visible = true; G.vmScene.visible = true; AU.play('fd_splinter1', { vol: 0.8, rate: 1.6, dur: 0.4 }); P.hp = 0; P.dead = true; P.stabbed = true; UI.hit(); G.staticBurst = 2; }
 }
 // r20 knife grab: the operator's own arms come up to catch and brace the attacker's knife wrist/forearm.
@@ -845,7 +845,7 @@ function frame(now) {
     if (G.struggle && !P.dead) struggle(dt); else if (G.intro) { if (IN.mash > 0) { IN.mash = 0; G.intro.skip(); } else G.intro.update(dt); } else if (!P.dead && G.playing) { P.update(dt, IN, W.ads); G.fpbody.update(P, dt); lowReady(dt); W.update(dt, P, IN); W.tryFire(IN.fire, IN.firePress, P); interact(dt); } IN.firePress = false;
     camera.updateMatrixWorld(); pmx.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pmx);
     events(); for (const p of G.people) { p.update(dt, P); p.updVis(dt, camera, frustum); } spotHud(); tracker.update(dt, camera);
-    guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt); if (G.updateBackCull) G.updateBackCull();
+    if (G.knifeCd > 0) G.knifeCd = Math.max(0, G.knifeCd - dt); guardArms(dt); for (const d of G.doors) d.update(dt); fx.update(dt); if (G.updateBackCull) G.updateBackCull();
     if (Net.active && Net.inGame) {
       CoopAvatars.update(dt, camera, P);
       Net.sendPlayerState({
@@ -1079,7 +1079,7 @@ Net.on('ff_hit', (ev) => {
   P.hurt(dmg, new THREE.Vector3(ev.sx || 0, ev.sy || 1.5, ev.sz || 0));
   P.hitsTaken = (P.hitsTaken || 0) + 1;
   G.lastHitTime = G.time;
-  UI.hit();
+  UI.hit(dmg);
   UI.warn('FRIENDLY FIRE — ' + (ev.shooterName || 'SQUADMATE'), 'red', 2.2);
   AU.play('fd_barge1', { vol: 0.5, rate: 1.8 });
 });

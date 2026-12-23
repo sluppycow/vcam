@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, collide, blocked, emit } from './state.js';
 import { AU } from './audio.js';
+import { fx } from './weapons.js';
 const DEG = Math.PI / 180;
 export class Player {
   constructor(x, z, yaw) {
@@ -12,7 +13,7 @@ export class Player {
     this.fill = new THREE.PointLight(0xfff0e0, 0, 6, 2); cam.add(this.fill);
   }
   recoil(k) { this.pitch += k * (0.8 + Math.random() * 0.4); this.yaw += (Math.random() - 0.5) * k * 0.6; this.rk = Math.min(1, this.rk + 0.6); }
-  hurt(d, from) { if (this.dead) return; this.hp -= d; this.hurtT = 1; G.shake = Math.max(G.shake, 0.4); if (this.hp <= 0) { this.hp = 0; this.dead = true; } }
+  hurt(d, from) { if (this.dead) return; this.hp -= d; this.hurtT = 1; G.shake = Math.max(G.shake, 0.42); if (fx && fx.bloodDrip) fx.bloodDrip(this.pos, d >= 4 ? 0.22 : 0.15); if (this.hp <= 0) { this.hp = 0; this.dead = true; if (fx && fx.bloodPool) fx.bloodPool(this.pos, 0.85); } }
   update(dt, IN, ads) {
     const sens = G.settings.sens; const ly = IN.lookX * sens * (1 - ads * 0.35), lp = IN.lookY * sens * (1 - ads * 0.35); IN.lookX = IN.lookY = 0;
     this.yaw -= ly; this.pitch -= lp; this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));

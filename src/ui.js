@@ -46,7 +46,57 @@ export const UI = {
     s.className = 'show ' + color; },
   prompt(t) { if (t === promptTxt) return; promptTxt = t; const p = $('prompt'); p.innerHTML = t || ''; p.style.opacity = t ? 1 : 0; },
   xp(n, label) { G.stats.xp = (G.stats.xp || 0) + n; const tot = (+localStorage.getItem('vcam.xp') || 0) + n; localStorage.setItem('vcam.xp', tot); const d = document.createElement('div'); d.className = 'xpPop' + (n >= 180 ? ' hi' : n <= 0 ? ' bad' : ''); d.textContent = (n > 0 ? '+' : '') + n + ' XP · ' + label; $('xpPops').appendChild(d); setTimeout(() => d.remove(), 2600); },
-  hit() { const h = $('hurt'); h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 140); G.staticBurst = 0.4; },
+  bloodDrops: [],
+  hit(dmg = 2) {
+    const h = $('hurt'); if (h) { h.style.opacity = 1; setTimeout(() => (h.style.opacity = 0), 160); }
+    G.staticBurst = Math.max(G.staticBurst || 0, 0.45);
+    // Realistic dark-crimson bodycam lens spatter around outer edges (never blocking center reticle)
+    const n = Math.min(9, 3 + Math.ceil((dmg || 2) * 0.9));
+    for (let i = 0; i < n; i++) {
+      const edge = Math.random();
+      let nx, ny;
+      if (edge < 0.35) { nx = Math.random() < 0.5 ? 0.03 + Math.random() * 0.22 : 0.75 + Math.random() * 0.22; ny = 0.08 + Math.random() * 0.84; }
+      else { nx = 0.06 + Math.random() * 0.88; ny = Math.random() < 0.5 ? 0.03 + Math.random() * 0.20 : 0.76 + Math.random() * 0.21; }
+      this.bloodDrops.push({
+        x: nx, y: ny,
+        r: 4 + Math.random() * 14,
+        drip: Math.random() < 0.45 ? 10 + Math.random() * 28 : 0,
+        dripV: 4 + Math.random() * 9,
+        life: 6.5 + Math.random() * 4.0,
+        max: 10.0,
+        alpha: 0.48 + Math.random() * 0.34,
+        seed: Math.random() * 6.28,
+      });
+    }
+    if (this.bloodDrops.length > 34) this.bloodDrops.splice(0, this.bloodDrops.length - 34);
+  },
+  _drawBloodLens(dt) {
+    const cv = $('bloodLens'); if (!cv) return;
+    if (!this.bloodDrops.length) { if (cv._drawn) { const g = cv.getContext('2d'); g && g.clearRect(0, 0, cv.width, cv.height); cv._drawn = false; } return; }
+    const w = Math.max(320, Math.min(960, Math.round(innerWidth * 0.65)));
+    const h = Math.max(180, Math.min(540, Math.round(innerHeight * 0.65)));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const g = cv.getContext('2d'); if (!g) return;
+    g.clearRect(0, 0, w, h); cv._drawn = true;
+    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
+      const b = this.bloodDrops[i]; b.life -= dt;
+      if (b.life <= 0) { this.bloodDrops.splice(i, 1); continue; }
+      if (b.drip > 0) { b.y += (b.dripV * dt) / h; b.drip = Math.max(0, b.drip - b.dripV * dt); }
+      const fade = Math.min(1, b.life / 2.2) * b.alpha;
+      const cx = b.x * w, cy = b.y * h, rad = b.r * (w / 720);
+      const gr = g.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad);
+      gr.addColorStop(0, 'rgba(68,4,5,' + fade.toFixed(3) + ')');
+      gr.addColorStop(0.58, 'rgba(96,8,9,' + (fade * 0.78).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(70,4,4,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.ellipse(cx, cy, rad * (0.85 + 0.25 * Math.sin(b.seed)), rad * 1.15, Math.sin(b.seed) * 0.4, 0, Math.PI * 2); g.fill();
+      if (b.drip > 0) {
+        g.strokeStyle = 'rgba(78,5,6,' + (fade * 0.55).toFixed(3) + ')';
+        g.lineWidth = Math.max(1.2, rad * 0.22);
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(b.seed) * 1.5, cy - rad * 1.9); g.stroke();
+      }
+    }
+  },
   progress(k, label) { const b = $('hold'); if (k <= 0) { b.style.opacity = 0; return; } b.style.opacity = 1; b.querySelector('i').style.width = (k * 100) + '%'; b.querySelector('span').textContent = label; },
   update(dt, P, W) {
     subT -= dt; if (subT <= 0) $('sub').style.opacity = 0; warnT -= dt; if (warnT <= 0) $('warn').className = '';
@@ -54,7 +104,8 @@ export const UI = {
     $('hpv').textContent = P.hp + ' / 20'; $('hpbar').style.width = (P.hp / 20 * 100) + '%'; $('hpbar').className = P.hp <= 6 ? 'crit' : P.hp <= 10 ? 'low' : '';
     const d = new Date(); const pad = (n) => String(n).padStart(2, '0'); $('ts').textContent = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
     $('rec').style.visibility = (Math.floor(G.time * 1.6) % 2) ? 'visible' : 'hidden';
-    $('vig').style.opacity = 0.0 + P.hurtT * 0.9 + (P.hp <= 6 ? 0.35 + Math.sin(G.time * 5) * 0.15 : 0);
+    $('vig').style.opacity = Math.min(0.95, P.hurtT * 0.95 + (P.hp <= 12 ? (12 - P.hp) * 0.045 : 0) + (P.hp <= 6 ? 0.25 + Math.sin(G.time * 5) * 0.12 : 0));
+    this._drawBloodLens(dt);
     $('xpTot').textContent = 'XP ' + ((+localStorage.getItem('vcam.xp')) || 0) + (G.stats.xp ? ' (+' + G.stats.xp + ')' : ''); $('lightInd').textContent = P.flash ? 'LIGHT ON' : 'LIGHT OFF';
     $('leanInd').textContent = Math.abs(P.lean) > 0.3 ? (P.lean < 0 ? '◀ LEAN L' : 'LEAN R ▶') : (P.crouching ? 'CROUCH' : '');
     const rob = G.people.filter((p) => p.kind === 'robber'); $('obj').textContent = 'SUSPECTS ' + rob.filter((p) => p.dead || p.cuffed).length + '/' + rob.length + ' · HOSTAGES ' + G.people.filter((p) => p.kind === 'hostage' && p.secured).length + '/' + G.people.filter((p) => p.kind === 'hostage').length;

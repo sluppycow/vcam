@@ -7,18 +7,230 @@ import { Foley } from './actorfoley.js';
 import { BodycamFeel } from './bodycamfeel.js';
 import { rigParts, actFire, actRelease, animAction, updDebris, dropMag, debrisStats, debrisStep } from './guncycle.js';
 import { buildWeaponScene, blackFurniture } from './customguns.js';
-// ---------- particles / impacts ----------
+// ---------- particles / impacts / realistic blood FX ----------
 const spr = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
 const holeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.25, 'rgba(10,8,6,0.95)'); gr.addColorStop(0.5, 'rgba(40,35,30,0.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+// Grounded dark-crimson arterial splatter & soak textures (never bright cartoon red)
+const bloodMistTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.3, r = 6 + (i % 4) * 4.5;
+    const x = 32 + Math.cos(a) * r * 0.55, y = 32 + Math.sin(a) * r * 0.55, rad = 11 + (i % 5) * 3.5;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, 'rgba(155,16,16,0.72)'); gr.addColorStop(0.55, 'rgba(105,10,10,0.38)'); gr.addColorStop(1, 'rgba(55,4,4,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const bloodSplatterTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  let s = 1337; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  // Central dark arterial core
+  const cg = g.createRadialGradient(64, 64, 2, 64, 64, 34);
+  cg.addColorStop(0, 'rgba(72,5,6,0.98)'); cg.addColorStop(0.48, 'rgba(118,10,12,0.92)'); cg.addColorStop(0.82, 'rgba(138,14,15,0.48)'); cg.addColorStop(1, 'rgba(80,6,6,0)');
+  g.fillStyle = cg; g.beginPath(); g.arc(64, 64, 34, 0, Math.PI * 2); g.fill();
+  // Irregular radial satellite droplets & micro-spatter
+  for (let i = 0; i < 38; i++) {
+    const ang = rnd() * Math.PI * 2, dist = 14 + rnd() * 44;
+    const x = 64 + Math.cos(ang) * dist, y = 64 + Math.sin(ang) * dist;
+    const rx = 1.6 + rnd() * 5.2, ry = rx * (0.55 + rnd() * 0.9);
+    g.save(); g.translate(x, y); g.rotate(ang);
+    g.fillStyle = i % 3 === 0 ? 'rgba(82,6,7,0.94)' : 'rgba(128,12,14,0.84)';
+    g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const bloodPoolTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  let s = 4242; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9; i++) {
+    const ang = (i / 9) * Math.PI * 2 + rnd() * 0.4, dist = i === 0 ? 0 : 10 + rnd() * 18;
+    const x = 64 + Math.cos(ang) * dist, y = 64 + Math.sin(ang) * dist, rad = i === 0 ? 40 : 18 + rnd() * 16;
+    const gr = g.createRadialGradient(x, y, 2, x, y, rad);
+    gr.addColorStop(0, 'rgba(58,4,5,0.98)'); gr.addColorStop(0.62, 'rgba(98,8,9,0.94)'); gr.addColorStop(0.88, 'rgba(126,12,14,0.58)'); gr.addColorStop(1, 'rgba(70,5,5,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const BLOOD_PLANE = new THREE.PlaneGeometry(1, 1);
+const _bRay = new THREE.Raycaster(), _bDown = new THREE.Vector3(0, -1, 0), _bTmp = new THREE.Vector3();
 export const fx = {
-  parts: [], decals: [],
-  spawn(pos, vel, color, size, life, grav = 0, add = false) { if (this.parts.length > 160) return; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: spr, color, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: 0.8 })); m.position.copy(pos); m.scale.setScalar(size); G.scene.add(m); this.parts.push({ m, vel, life, max: life, grav, size }); },
+  parts: [], decals: [], bloodDecals: [], pools: [],
+  spawn(pos, vel, color, size, life, grav = 0, add = false, opts = null) {
+    if (this.parts.length > 180) return;
+    const tex = (opts && opts.tex) || spr;
+    const op = (opts && opts.opacity) || 0.8;
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: op }));
+    m.position.copy(pos); m.scale.setScalar(size); G.scene.add(m);
+    this.parts.push({ m, vel, life, max: life, grav, size, baseOp: op, grow: (opts && opts.grow) || 0, drag: (opts && opts.drag) || 0 });
+  },
   dust(p, n = 10) { for (let i = 0; i < n; i++) this.spawn(p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.8)), new THREE.Vector3((Math.random() - 0.5) * 1.2, Math.random() * 0.6, (Math.random() - 0.5) * 1.2), 0x8a7f70, 0.35 + Math.random() * 0.4, 1.4 + Math.random(), -0.2); },
   impact(p, n) { for (let i = 0; i < 5; i++) this.spawn(p.clone(), n.clone().multiplyScalar(1.5).add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)), 0xffc070, 0.04, 0.18, 9, true);
     this.spawn(p.clone().addScaledVector(n, 0.05), n.clone().multiplyScalar(0.4), 0x9a9080, 0.25, 0.9, -0.1);
     const d = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), new THREE.MeshStandardMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 1 })); d.position.copy(p).addScaledVector(n, 0.004); d.lookAt(p.clone().add(n)); G.scene.add(d); this.decals.push(d); if (this.decals.length > 50) { const o = this.decals.shift(); G.scene.remove(o); o.material.dispose(); } },
-  blood(p, dir) { for (let i = 0; i < 7; i++) this.spawn(p.clone(), dir.clone().multiplyScalar(1.2 + Math.random()).add(new THREE.Vector3((Math.random() - 0.5), Math.random() * 0.8, (Math.random() - 0.5))), 0x5a0505, 0.08 + Math.random() * 0.08, 0.5, 6); },
-  update(dt) { for (let i = this.parts.length - 1; i >= 0; i--) { const q = this.parts[i]; q.life -= dt; q.vel.y -= q.grav * dt; q.m.position.addScaledVector(q.vel, dt); q.m.material.opacity = Math.max(0, q.life / q.max) * 0.8; if (q.life <= 0) { G.scene.remove(q.m); q.m.material.dispose(); this.parts.splice(i, 1); } } },
+  _addBloodDecal(mesh) {
+    const cap = (G.settings && G.settings.quality === 'low') ? 32 : 52;
+    G.scene.add(mesh); this.bloodDecals.push(mesh);
+    while (this.bloodDecals.length > cap) {
+      const o = this.bloodDecals.shift();
+      G.scene.remove(o); if (o.material) o.material.dispose();
+    }
+  },
+  blood(p, dir, opts = {}) {
+    const d = dir ? dir.clone().normalize() : new THREE.Vector3(0, 0, -1);
+    const heavy = !!opts.heavy || opts.part === 'head';
+    const isLow = G.settings && G.settings.quality === 'low';
+    // 1. Fine dark-crimson ballistic mist cloud (expands slightly, hangs briefly)
+    const mistN = heavy ? (isLow ? 4 : 6) : (isLow ? 3 : 4);
+    for (let i = 0; i < mistN; i++) {
+      const exitSide = i > 0 ? 1 : -0.45; // slight entry puff + exit mist
+      const vel = d.clone().multiplyScalar((0.35 + Math.random() * 0.85) * exitSide)
+        .add(new THREE.Vector3((Math.random() - 0.5) * 0.45, 0.1 + Math.random() * 0.35, (Math.random() - 0.5) * 0.45));
+      this.spawn(
+        p.clone().addScaledVector(d, (Math.random() - 0.25) * 0.08),
+        vel,
+        i % 2 === 0 ? 0xffffff : 0xd8b8b8,
+        0.18 + Math.random() * (heavy ? 0.18 : 0.12),
+        0.38 + Math.random() * 0.26,
+        0.9,
+        false,
+        { tex: bloodMistTex, opacity: 0.72, grow: 0.55, drag: 3.8 }
+      );
+    }
+    // 2. Arterial spray droplets arcing down with real gravity
+    const dropN = heavy ? (isLow ? 9 : 13) : (isLow ? 6 : 9);
+    for (let i = 0; i < dropN; i++) {
+      const back = i < 2 ? -0.55 : 1.0;
+      const spd = (1.3 + Math.random() * (heavy ? 2.4 : 1.7)) * back;
+      const vel = d.clone().multiplyScalar(spd)
+        .add(new THREE.Vector3((Math.random() - 0.5) * 1.1, 0.25 + Math.random() * 1.15, (Math.random() - 0.5) * 1.1));
+      this.spawn(
+        p.clone(),
+        vel,
+        i % 3 === 0 ? 0xd0a8a8 : 0xffffff,
+        0.038 + Math.random() * 0.048,
+        0.35 + Math.random() * 0.35,
+        9.4,
+        false,
+        { tex: bloodSplatterTex, opacity: 0.92 }
+      );
+    }
+    // 3. Directional exit wall/object blood splatter decal (raycast behind impact up to 2.5m)
+    if (G.solids && G.solids.length) {
+      _bRay.set(p, d); _bRay.near = 0.08; _bRay.far = 2.6;
+      const hit = _bRay.intersectObjects(G.solids, false)[0];
+      if (hit && hit.face) {
+        const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+        const sz = (heavy ? 0.34 : 0.22) + Math.random() * 0.16;
+        const m = new THREE.Mesh(BLOOD_PLANE, new THREE.MeshStandardMaterial({
+          map: bloodSplatterTex, color: 0xffffff, transparent: true, opacity: 0.92,
+          depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, roughness: 0.26, metalness: 0.04,
+        }));
+        m.scale.set(sz, sz * (0.85 + Math.random() * 0.45), 1);
+        m.position.copy(hit.point).addScaledVector(n, 0.006);
+        m.lookAt(_bTmp.copy(hit.point).add(n));
+        m.rotateZ(Math.random() * Math.PI * 2);
+        this._addBloodDecal(m);
+      }
+    }
+    // 4. Floor droplet directly beneath hit
+    this.bloodDrip(p, heavy ? 0.24 : 0.16);
+  },
+  bloodDrip(pos, size = 0.14) {
+    let fy = 0.005;
+    if (G.solids && G.solids.length) {
+      _bRay.set(_bTmp.set(pos.x, Math.max(0.25, pos.y || 0.8), pos.z), _bDown);
+      _bRay.near = 0.05; _bRay.far = 2.6;
+      const h = _bRay.intersectObjects(G.solids, false)[0];
+      if (h && h.point.y >= -0.05 && h.point.y <= 0.35) fy = h.point.y + 0.005;
+    }
+    const sz = size * (0.8 + Math.random() * 0.5);
+    const m = new THREE.Mesh(BLOOD_PLANE, new THREE.MeshStandardMaterial({
+      map: bloodSplatterTex, color: 0xffffff, transparent: true, opacity: 0.92,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, roughness: 0.22, metalness: 0.04,
+    }));
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * Math.PI * 2;
+    m.scale.set(sz, sz, 1);
+    m.position.set(pos.x + (Math.random() - 0.5) * 0.26, fy, pos.z + (Math.random() - 0.5) * 0.26);
+    this._addBloodDecal(m);
+  },
+  bloodPool(pos, maxSize = 0.82) {
+    let fy = 0.006;
+    if (G.solids && G.solids.length) {
+      _bRay.set(_bTmp.set(pos.x, 0.9, pos.z), _bDown);
+      _bRay.near = 0.05; _bRay.far = 1.6;
+      const h = _bRay.intersectObjects(G.solids, false)[0];
+      if (h && h.point.y >= -0.05 && h.point.y <= 0.35) fy = h.point.y + 0.006;
+    }
+    const m = new THREE.Mesh(BLOOD_PLANE, new THREE.MeshStandardMaterial({
+      map: bloodPoolTex, color: 0xffffff, transparent: true, opacity: 0.96,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.16, metalness: 0.06,
+    }));
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * Math.PI * 2;
+    m.scale.set(0.14, 0.14, 1);
+    m.position.set(pos.x + (Math.random() - 0.5) * 0.12, fy, pos.z + (Math.random() - 0.5) * 0.12);
+    this._addBloodDecal(m);
+    this.pools.push({ m, t: 0, dur: 3.6, min: 0.14, max: maxSize * (0.88 + Math.random() * 0.24) });
+  },
+  // Attach a persistent dark blood stain directly to a hit character's bone so it moves with their body/clothes
+  attachWound(owner, bone, worldPoint, dir, size = 0.17) {
+    if (!bone || !worldPoint) return null;
+    if (!owner._wounds) owner._wounds = [];
+    if (owner._wounds.length >= 6) {
+      const old = owner._wounds.shift();
+      if (old.parent) old.parent.remove(old);
+      if (old.material) old.material.dispose();
+    }
+    bone.updateWorldMatrix(true, false);
+    const bp = bone.getWorldPosition(new THREE.Vector3());
+    // Outward normal from bone center toward hit surface (biased slightly against bullet dir so stain sits on entry side)
+    const out = worldPoint.clone().sub(bp);
+    if (out.lengthSq() < 1e-5) out.copy(dir || new THREE.Vector3(0, 0, 1)).negate();
+    else out.normalize();
+    if (dir) out.addScaledVector(dir, -0.45).normalize();
+    // Place slightly proud of the clothing surface so it never z-fights or hides inside the rig
+    const wp = worldPoint.clone().addScaledVector(out, 0.042);
+    const mat = new THREE.MeshStandardMaterial({
+      map: bloodSplatterTex, color: 0xffffff, transparent: true, opacity: 0.95,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, roughness: 0.34, metalness: 0.03,
+      side: THREE.DoubleSide,
+    });
+    const m = new THREE.Mesh(BLOOD_PLANE, mat);
+    // Compensate for bone's world scale so stain size is always in metres
+    const ws = new THREE.Vector3(); bone.getWorldScale(ws);
+    const sx = size / Math.max(0.001, ws.x), sy = size * (0.9 + Math.random() * 0.3) / Math.max(0.001, ws.y);
+    m.scale.set(sx, sy, 1);
+    const lp = bone.worldToLocal(wp.clone());
+    m.position.copy(lp);
+    const lTarget = bone.worldToLocal(wp.clone().add(out));
+    m.lookAt(lTarget);
+    m.rotateZ(Math.random() * Math.PI * 2);
+    m.renderOrder = 2;
+    bone.add(m);
+    owner._wounds.push(m);
+    return m;
+  },
+  update(dt) {
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const q = this.parts[i]; q.life -= dt; q.vel.y -= q.grav * dt;
+      if (q.drag) q.vel.multiplyScalar(Math.max(0, 1 - q.drag * dt));
+      q.m.position.addScaledVector(q.vel, dt);
+      if (q.grow) q.m.scale.addScalar(q.grow * dt);
+      q.m.material.opacity = Math.max(0, q.life / q.max) * (q.baseOp || 0.8);
+      if (q.life <= 0) { G.scene.remove(q.m); q.m.material.dispose(); this.parts.splice(i, 1); }
+    }
+    for (let i = this.pools.length - 1; i >= 0; i--) {
+      const p = this.pools[i]; p.t += dt;
+      const k = Math.min(1, p.t / p.dur);
+      const ease = 1 - Math.pow(1 - k, 2.2);
+      const s = p.min + (p.max - p.min) * ease;
+      p.m.scale.set(s, s, 1);
+      if (k >= 1) this.pools.splice(i, 1);
+    }
+  },
 };
 // spent brass + dropped mags: pooled, see guncycle.js
 const DUMMY = new THREE.Vector3(); /* scratch for the muzzle light; was referenced but never declared (threw on every muzzle-flash frame) */
@@ -318,13 +530,22 @@ export class Arsenal {
     if (!h) return false;
     const tm = h.object.userData.teammate;
     if (tm && !tm.dead) {
-      fx.blood(h.point, dir);
+      const part = h.object.userData.part || 'torso';
+      if (tm.takeBloodHit) tm.takeBloodHit(h.point, dir, part); else fx.blood(h.point, dir, { part });
       const ffDmg = Math.max(2, Math.round((dmg * (h.object.userData.mult || 1)) / 5));
-      if (G.onFriendlyFireHit) G.onFriendlyFireHit(tm, ffDmg, h.object.userData.part || 'torso', h.point, o);
+      if (G.onFriendlyFireHit) G.onFriendlyFireHit(tm, ffDmg, part, h.point, o);
       return false;
     }
     const per = h.object.userData.person;
-    if (per) { if (!G.isCoopClient) per.takeHit(dmg * (h.object.userData.mult || 1), dir, h.point, h.object.userData.part); fx.blood(h.point, dir); return per.kind === 'robber'; }
+    if (per) {
+      const part = h.object.userData.part || 'chest';
+      const dealt = dmg * (h.object.userData.mult || 1);
+      const fatal = (per.hp - dealt) <= 0;
+      if (!G.isCoopClient) per.takeHit(dealt, dir, h.point, part);
+      else if (per.attachWoundForHit) per.attachWoundForHit(h.point, dir, part);
+      fx.blood(h.point, dir, { part, heavy: fatal });
+      return per.kind === 'robber';
+    }
     const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate(); fx.impact(h.point, n); return false;
   }
   animHand(gr, dt) {

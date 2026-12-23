@@ -251,6 +251,23 @@ class TeammateAvatar {
     this.mLight.intensity = 7.5;
   }
 
+  takeBloodHit(point, dir, part = 'torso') {
+    fx.blood(point, dir, { part, heavy: part === 'head' || !!this.tgt.dead });
+    this.hitFlinch = 1.0;
+    if (this.op && this.op.B) {
+      const B = this.op.B;
+      let bone = B.spine003 || B.spine002 || this.op.rig;
+      if (part === 'head' && B.head) bone = B.head;
+      else if (part === 'legs') {
+        const lP = B.thighL ? B.thighL.getWorldPosition(_v1) : null;
+        const rP = B.thighR ? B.thighR.getWorldPosition(_v2) : null;
+        if (lP && rP) bone = point.distanceTo(lP) < point.distanceTo(rP) ? B.thighL : B.thighR;
+        else bone = B.thighL || B.thighR || bone;
+      }
+      fx.attachWound(this, bone, point, dir, part === 'head' ? 0.13 : 0.19);
+    }
+  }
+
   update(dt, camera) {
     const k = Math.min(1, dt * 14);
     this.cur.x += (this.tgt.x - this.cur.x) * k;
@@ -302,6 +319,7 @@ class TeammateAvatar {
 
       // Crouch drop + subtle death laydown
       if (this.tgt.dead) {
+        if (!this._bloodPooled) { this._bloodPooled = true; fx.bloodPool(this.pos, 0.82); }
         rig.rotation.x += (-Math.PI * 0.48 - rig.rotation.x) * Math.min(1, dt * 8);
         rig.position.y += (0.14 - rig.position.y) * Math.min(1, dt * 8);
       } else {
@@ -332,13 +350,17 @@ class TeammateAvatar {
           B.shinR.rotateX(Math.max(0, swing * 0.8) + cBend * 1.35);
         }
 
-        // Upper spine pitch + lean
+        // Decay hit flinch and spawn floor blood pool on operator death
+        if (this.hitFlinch > 0) this.hitFlinch = Math.max(0, this.hitFlinch - dt * 3.2);
+        const fl = this.hitFlinch ? Math.sin(this.hitFlinch * Math.PI) * 0.22 : 0;
+
+        // Upper spine pitch + lean + hit flinch
         if (B.spine003) {
-          B.spine003.rotateX(-this.cur.pitch * 0.32);
-          B.spine003.rotateZ(-this.cur.lean * 0.28);
+          B.spine003.rotateX(-this.cur.pitch * 0.32 - fl);
+          B.spine003.rotateZ(-this.cur.lean * 0.28 + fl * 0.45);
         }
         if (B.head) {
-          B.head.rotateX(-this.cur.pitch * 0.45);
+          B.head.rotateX(-this.cur.pitch * 0.45 - fl * 0.8);
         }
 
         // Position weapon in tactical ready/ADS stance & solve two-handed grip IK
@@ -456,7 +478,7 @@ class CoopAvatarManager {
       ? ev.rays
       : [[ev.dx || 0, ev.dy || 0, ev.dz || -1]];
 
-    const targets = G.solids.concat(G.hitboxes || []);
+    const targets = G.solids.concat(G.hitboxes || [], G.coopHitboxes || []);
     for (const r of rays) {
       const dir = new THREE.Vector3(r[0], r[1], r[2]).normalize();
       const rc = new THREE.Raycaster(orig, dir, 0.08, 90);
@@ -465,11 +487,17 @@ class CoopAvatarManager {
       this._spawnTracer(muzzle, endPt);
 
       if (h) {
+        const tm = h.object.userData && h.object.userData.teammate;
         const per = h.object.userData && h.object.userData.person;
-        if (per) {
-          fx.blood(h.point, dir);
+        if (tm && tm.id !== ev.id && !tm.dead) {
+          tm.takeBloodHit(h.point, dir, h.object.userData.part || 'torso');
+        } else if (per) {
+          const part = h.object.userData.part || 'chest';
+          fx.blood(h.point, dir, { part });
           if (isHost) {
-            per.takeHit((d ? d.dmg : 30) * (h.object.userData.mult || 1), dir, h.point, h.object.userData.part);
+            per.takeHit((d ? d.dmg : 30) * (h.object.userData.mult || 1), dir, h.point, part);
+          } else if (per.attachWoundForHit) {
+            per.attachWoundForHit(h.point, dir, part);
           }
         } else {
           const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate();
