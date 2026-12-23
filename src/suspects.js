@@ -561,7 +561,42 @@ export class Robber extends Person {
   neckSnap(P) { this.knifeHostile = false; if (this.knife) this.knife.visible = false; this.cqc = true; AU.play('fd_splinter1', { vol: 0.9, rate: 2.4, dur: 0.25 }); AU.play('stomp', { vol: 0.7, rate: 1.3 }); G.shake = 0.6; const cam = G.camera; const tw = { t: 0 }; G.cqcAnim = tw; this.hp = 0; this.dead = true; this.state = 'dead'; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; this.dropGun(); G.stats.neutralized++; window.UI && UI.xp(350, 'AMBUSH SURVIVED'); }
   shoved(P) { const away = V().subVectors(this.pos, P.pos).setY(0).normalize(); this.pos.addScaledVector(away, 1.6); collide(this.pos, 0.28); this.stun = 2.6; this.hitT = 0.6; this.play('Hit_Chest', { once: true, fade: 0.05 }); AU.play('stomp', { vol: 0.9 }); }
   cuff() { if (this.fakeSurrender) { this.lunge(G.player); return; } this.cuffed = true; this.state = 'cuffed'; this.omat.color.set(0x8a8a8a); G.stats.arrested++; window.UI && UI.xp(250, 'ARRESTED'); AU.play('mc_slide2', { pos: this.pos.toArray(), vol: 0.5, rate: 1.6 }); }
+  applyNetSnapshot(s) {
+    if (!s) return;
+    if (!this._netTgt) this._netTgt = { x: this.pos.x, z: this.pos.z, yaw: this.yaw };
+    if (typeof s.x === 'number') this._netTgt.x = s.x;
+    if (typeof s.z === 'number') this._netTgt.z = s.z;
+    if (typeof s.yaw === 'number') this._netTgt.yaw = s.yaw;
+    if (typeof s.hp === 'number') this.hp = s.hp;
+    if (typeof s.state === 'string') this.state = s.state;
+    if (typeof s.alert === 'number') this.alert = !!s.alert;
+    if (s.surrendered && !this.surrendered) { this.surrendered = true; this.dropGun(); }
+    if (s.cuffed && !this.cuffed) { this.cuffed = true; this.surrendered = true; this.dropGun(); this.omat && this.omat.color.set(0x8a8a8a); }
+    if (s.dead && !this.dead) { this.dead = true; this.hp = 0; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; this.dropGun(); }
+    if (typeof s.kneelK === 'number') this._netKneelK = s.kneelK;
+    if (typeof s.cuffK === 'number') this._netCuffK = s.cuffK;
+  }
   update(dt, P) {
+    if (G.isCoopClient) {
+      if (this._netTgt) {
+        const k = Math.min(1, dt * 12);
+        const dx = this._netTgt.x - this.pos.x, dz = this._netTgt.z - this.pos.z;
+        const moving = !this.dead && !this.surrendered && !this.cuffed && Math.hypot(dx, dz) > 0.04;
+        this.pos.x += dx * k; this.pos.z += dz * k;
+        let dy = this._netTgt.yaw - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * k;
+        if (!this.dead && !this.surrendered && !this.cuffed) this.play(moving ? 'Walk_Loop' : 'Idle_Loop', { fade: 0.25, speed: moving ? 0.85 : 1 });
+      }
+      this.baseUpdate(dt);
+      if (!this.dead && (this.surrendered || this.cuffed)) { this.poseKneel(dt, this.cuffed); }
+      else if (!this.dead && this.alert && this.armed) { this.poseAim(this.aimTarget()); }
+      if (!this.dead) this.liveRobber(dt, P);
+      if (this.B.head && !this.fitMask) { const hp = this.B.head.getWorldPosition(V()); const up = V().subVectors(hp, this.B.neck_01.getWorldPosition(V())).normalize(); const f = this.fwd(); const rr = V().crossVectors(up, f).normalize(); const ff = V().crossVectors(rr, up); this.mask.position.copy(hp).addScaledVector(up, -0.025).addScaledVector(ff, 0.034); this.mask.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr.negate(), up, ff)); this.mask.rotateY(Math.PI / 2 + Math.PI); }
+      if (this.vest && this.B.spine_03 && this.B.pelvis) { const sp = this.B.spine_03.getWorldPosition(V()); const up = V().subVectors(sp, this.B.pelvis.getWorldPosition(V())).normalize(); let f = this.fwd(); f = V().copy(f).addScaledVector(up, -f.dot(up)); if (f.lengthSq() < 1e-4) f.set(0, 0, 1); f.normalize(); const rr = V().crossVectors(up, f).normalize(); this.vest.position.copy(sp).addScaledVector(up, -0.06).addScaledVector(f, 0.025); this.vest.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(rr, up, f)); }
+      if (this.armed && this.B.hand_r) { const h = this.B.hand_r.getWorldPosition(V()); const fd = V().subVectors(h, this.B.lowerarm_r.getWorldPosition(V())).normalize(); const up = V(0, 1, 0); const rr = V().crossVectors(fd, up).normalize(); const u2 = V().crossVectors(rr, fd); this.gun.position.copy(h).addScaledVector(fd, 0.04).addScaledVector(u2, 0.01); this.gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fd, u2, rr.negate())); }
+      else if (this.gun.userData.fall && !this.gun.userData.fall.done) { const f = this.gun.userData.fall; f.v.y -= 9.8 * dt; this.gun.position.addScaledVector(f.v, dt); if (this.gun.position.y < 0.03) { this.gun.position.y = 0.03; f.done = true; this.gun.rotation.set(0, Math.random() * 6, Math.PI / 2); } }
+      this.syncHB();
+      return;
+    }
     this.stun = Math.max(0, this.stun - dt); this.fireCd -= dt; this.hitT = Math.max(0, (this.hitT || 0) - dt); this.hesitate = Math.max(0, this.hesitate - dt);
     if (!this.dead && !this.surrendered) {
       const sees = this.canSeePlayer(); const d = this.pos.distanceTo(P.pos);
@@ -654,7 +689,25 @@ export class Hostage extends Person {
     const o = this.secured ? { rate: 2.0, breath: 0.02, lift: 0.004, shoulder: 0.025, weight: 0, glance: 0.4, lookAt: P.pos, lookChance: 0.4, gMin: 3, gMax: 6, gSpeed: 1.6, headBob: 0.004, trem: 0.004 }
       : { rate: cower ? 3.0 : 2.8, breath: 0.034, lift: 0.007, shoulder: 0.04, weight: 0, glance: 0.55, lookAt: P.pos, lookChance: 0.45, gMin: 1.6, gMax: 3.6, gSpeed: 2.2, headBob: 0.006, trem: 0.011 };
     liveLayer(this, dt, P, o); }
-  update(dt, P) { if (!this.dead) { this.whT -= dt; if (this.whT <= 0 && !this.secured) { this.whT = 4 + Math.random() * 6; AU.play(Math.random() < 0.5 ? (this.female ? 'fd_whimper_f' : 'fd_whimper_m') : 'fd_breath_m', { pos: this.headPos().toArray(), vol: 0.5 }); } }
+  applyNetSnapshot(s) {
+    if (!s) return;
+    if (!this._netTgt) this._netTgt = { x: this.pos.x, z: this.pos.z, yaw: this.yaw };
+    if (typeof s.x === 'number') this._netTgt.x = s.x;
+    if (typeof s.z === 'number') this._netTgt.z = s.z;
+    if (typeof s.yaw === 'number') this._netTgt.yaw = s.yaw;
+    if (typeof s.hp === 'number') this.hp = s.hp;
+    if (typeof s.pose === 'string' && s.pose) this.pose = s.pose;
+    if (s.secured && !this.secured) { this.secured = true; this.cuffed = true; this.omat && this.omat.color.set(0x60ffa0); }
+    if (s.dead && !this.dead) { this.dead = true; this.hp = 0; this.play('Death01', { once: true, fade: 0.05 }); for (const h of this.outs) h.visible = false; }
+  }
+  update(dt, P) {
+    if (G.isCoopClient && this._netTgt) {
+      const k = Math.min(1, dt * 12);
+      this.pos.x += (this._netTgt.x - this.pos.x) * k;
+      this.pos.z += (this._netTgt.z - this.pos.z) * k;
+      let dy = this._netTgt.yaw - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * k;
+    }
+    if (!this.dead) { this.whT -= dt; if (this.whT <= 0 && !this.secured) { this.whT = 4 + Math.random() * 6; AU.play(Math.random() < 0.5 ? (this.female ? 'fd_whimper_f' : 'fd_whimper_m') : 'fd_breath_m', { pos: this.headPos().toArray(), vol: 0.5 }); } }
     this.baseUpdate(dt);
     // r24: a secured hostage is knelt down with the wrists zip-tied behind the back (was: half-blended hands-up on top of the crouch clip, arms tangled at the face)
     if (!this.dead && this.secured) { this.cuffed = true; this.poseKneel(dt, true); }
