@@ -20,6 +20,7 @@ import { IN, UI, initInput, pollKeys, lock, isTouch } from './ui.js';
 import { cloneRig, tintRig, measureHand, twoBoneIK, bonesOf } from './fparms.js';
 import { buildBalaclava, BALA, BALA_GLSL, BALA_FRAG } from './balaclava.js';
 import { GRIPS, prepFingers, fingerPose, fingerQuat, handQuatGun } from './grips.js';
+import { updateWorldLife } from './worldlife.js';
 const $ = (id) => document.getElementById(id);
 // ---------- seeded RNG so REPLAY repeats a shift and NEXT SHIFT reshuffles ----------
 let seed = +(sessionStorage.getItem('vcam.seed') || (Date.now() % 1e9)); sessionStorage.setItem('vcam.seed', seed);
@@ -604,6 +605,7 @@ function frame(now) {
     document.body.classList.toggle('struggling', !!G.struggle); UI.update(dt, P, W); AU.listener(camera); checkEnd(dt);
     G.staticBurst = Math.max(0, (G.staticBurst || 0) - dt); bc.uniforms.uStatic.value = Math.min(1, G.staticBurst * 1.5) + (P.hp <= 6 ? 0.12 : 0);
   }
+  if (started) updateWorldLife(dt);
   bc.uniforms.uTime.value = now / 1000; composer.render();
 }
 requestAnimationFrame(frame);

@@ -14,7 +14,7 @@ function dressCrew(o, skinHex) { const skin = new THREE.Color(skinHex), c = new 
     q.material = new THREE.MeshLambertMaterial({ vertexColors: !!col, color: col ? 0xffffff : 0x1d1e1d }); q.castShadow = false; }); }
 export class Intro {
   constructor() {
-    this.t = 0; this.done = false; const g = this.truck = new THREE.Group(); g.position.set(START_X, 0, Z); G.scene.add(g);
+    this.t = 0; this.done = false; const g = this.truck = new THREE.Group(); g.position.set(START_X, 0, Z); G.scene.add(g); g.name = 'swat_truck';
     const outer = pbr('painted_metal_shutter', { rx: 3, ry: 1, color: 0x2c302b, metal: 0.12, rough: 0.82, env: 0.08 }); const inner = pbr('painted_metal_shutter', { rx: 2, ry: 1, color: 0x3c403e, metal: 0.1, rough: 0.85, env: 0.08 }); const floorM = pbr('blue_metal_plate', { rx: 2, ry: 1, color: 0x4c4f50, metal: 0.15, rough: 0.8, env: 0.08 });
     const add = (geo, m, x, y, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.receiveShadow = true; p.add(o); return o; };
     // exterior armoured hull (only its outside faces render) + cab
